@@ -738,7 +738,7 @@ index 0000000..65fe0cf
 +# The game registers runtime NVN programs absent from the current shader containers scan.
 +# Build starts the title in an isolated session, saves missing programs, then re-splits and translates them.
 +capture_nvn	1
-+shader_groups	/ = other
++shader_groups	/=other
 +shader_note	Runtime NVN shader capture; graphics validation pending
 diff --git a/dm/games/0100DCF01CDDA000/pso_pairs.tsv b/dm/games/0100DCF01CDDA000/pso_pairs.tsv
 new file mode 100644
