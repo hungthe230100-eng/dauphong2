@@ -1,0 +1,151 @@
+name: Build and release Peanuts 0.1.9 SWX + FFT + Dokapon
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-swx-apk.yml"
+      - "Super-Robot-Wars-X.patch"
+      - "pikamon_launcher.webp"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: swx-fft-dokapon-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and publish update APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out this build project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: build-project
+          persist-credentials: false
+
+      - name: Check out pinned Peanuts Native source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: igawa6/peanuts-native
+          ref: 21d8242068b92d51f3ba070b62ce483049c0f91a
+          path: peanuts-native
+          persist-credentials: false
+
+      - name: Set stable app version
+        id: version
+        run: |
+          CODE=$((32 + GITHUB_RUN_NUMBER))
+          VERSION="0.1.${CODE}"
+          echo "name=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Apply SWX + FFT + Dokapon profiles and updater
+        run: |
+          tr -d '\r' < "$GITHUB_WORKSPACE/build-project/Super-Robot-Wars-X.patch" > "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
+          git -C peanuts-native apply --check "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
+          git -C peanuts-native apply "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
+
+      - name: Restore stable signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.NX_SIGN_STORE_B64 || secrets.X_SIGN_STORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Add NX_SIGN_STORE_B64 or X_SIGN_STORE_B64 to repository Actions secrets"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/peanuts-release.p12"
+          echo "NX_SIGN_STORE=$RUNNER_TEMP/peanuts-release.p12" >> "$GITHUB_ENV"
+
+      - name: Install PIKAMON launcher artwork
+        run: install -D build-project/pikamon_launcher.webp peanuts-native/android/app/src/main/res/drawable-nodpi/pikamon_launcher.webp
+      - name: Set up Java
+        run: java --version
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install fontTools for the bundled button glyph font
+        run: python -m pip install fonttools
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install Android compile packages
+        run: sdkmanager --install "platforms;android-35" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Restore Peanuts 0.1.9 release prewarm seeds
+        run: |
+          mkdir -p "$RUNNER_TEMP/prewarm-seeds"
+          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.1.9-1/PeanutsNative-0.1.9.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apk = Path(__import__('os').environ['RUNNER_TEMP']) / 'upstream-peanuts.apk'
+          out = Path(__import__('os').environ['RUNNER_TEMP']) / 'prewarm-seeds'
+          count = 0
+          with ZipFile(apk) as z:
+              for name in z.namelist():
+                  if name.startswith('assets/profiles/') and name.endswith('.seed'):
+                      leaf = name.rsplit('/', 1)[-1]
+                      if len(leaf) == 21 and leaf[:16].isalnum() and leaf.endswith('.seed'):
+                          (out / leaf).write_bytes(z.read(name))
+                          count += 1
+          print(f'Extracted {count} seeds from the pinned Peanuts 0.1.9 release APK')
+          if not count:
+              raise SystemExit('No assets/profiles/*.seed entries in the official APK')
+          PY
+          echo "PN_PREWARM_SEEDS=$RUNNER_TEMP/prewarm-seeds" >> "$GITHUB_ENV"
+      - name: Build the on-device packer
+        working-directory: peanuts-native
+        run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/swx-fft-dokapon-work"
+
+      - name: Build signed Peanuts SWX + FFT + Dokapon APK
+        working-directory: peanuts-native/android/app
+        env:
+          NX_SIGN_PASS: ${{ secrets.NX_SIGN_PASS }}
+        run: |
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          test -n "$NX_SIGN_PASS" || { echo "Add NX_SIGN_PASS to repository Actions secrets"; exit 1; }
+          export NX_SIGN_ALIAS="$(keytool -list -keystore "$NX_SIGN_STORE" -storetype PKCS12 -storepass "$NX_SIGN_PASS" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
+          test -n "$NX_SIGN_ALIAS" || { echo "No private-key alias found in signing keystore"; exit 1; }
+          ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Peanuts-SWX-FFT-Dokapon-${{ steps.version.outputs.name }}
+          path: peanuts-native/android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          TAG="v${VERSION}"
+          APK="peanuts-native/android/app/out/peanuts-native-${VERSION}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --title "PIKAMON ${VERSION}" --notes "Signed update. New game support is included in this single app."
+          fi
