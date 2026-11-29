@@ -1,0 +1,905 @@
+diff --git a/android/app/gradle.properties b/android/app/gradle.properties
+index bfeb42b..55e7a00 100644
+--- a/android/app/gradle.properties
++++ b/android/app/gradle.properties
+@@ -10,4 +10,5 @@ android.nonTransitiveRClass=true
+ # PEANUTS: Switch 1 games only (owner, 2026-11-26): nxGames is peanuts/release-titles.txt, Breath of the Wild first (the self-test's host), not upstream's
+ # readiness-row list (mostly Switch 2 profiles, which Peanuts does not carry: peanuts/upstream-dropped.txt); test_android_games.py keeps the two the same.
+ # PEANUTS: 87 titles from 0.1.9, eleven more on the release list (2026-11-27)
+-nxGames=01007EF00011E000,0100000000010000,0100000011D90000,010015100B514000,0100152000022000,010018E011D92000,01001B300B9BE000,01001F5010DFA000,010028600EBDA000,01002DA013484000,01003E601E324000,0100453019AA8000,01004D300C5AE000,010051F0207B2000,01005270232F2000,010055D009F78000,01005CA01580E000,0100606026F12000,010069401ADB8000,01006B601380E000,01006BB00C6F0000,01006F8002326000,01007300020FA000,01008CF01BAAC000,01008DB008C2C000,010093801237C000,01009720213B0000,010097F018538000,010099A00BC1E000,0100A0F00DA68000,0100A6301214E000,0100ABF008968000,0100AD80208A8000,0100B63016916000,0100B8E016F76000,0100BA4026E94000,0100C2901153C000,0100C49025D3E000,0100C510166F0000,0100DCA0064A6000,0100F2C0115B6000,0100F43008C44000,0100F9F00C696000,0100DAE01E4C8000,01006AE02236C000,01007A2027548000,010035F022078000,0100A3D008C5C000,01008F6008C5E000,010051C0134F8000,01008BC024FDE000,01002B00111A2000,01002C9022770000,01006000040C2000,0100DE501433A000,0100F4300BF2C000,010062E01FE0C000,0100F7E00C70E000,010065301A2E0000,010075101EF84000,01003FC01670C000,01009BF0072D4000,0100300012F2A000,0100755017EE0000,010003F003A34000,0100187003A36000,0100F9D023176000,010089B01AB44000,0100BC0018138000,0100563010E0C000,0100739018020000,010085500130A000,01006F600FFC8000,0100A7C01B792000,01003D100E9C6000,01003D200BAA2000,01008FE00E2F6000,0100EB100AB42000,01000EA014150000,0100C5000F294000,010093C0215B4000,0100A9D01C446000,01008C0016544000,01001BB01E8E2000,01004BC0166CC000,0100ACD0163D0000,010057D006492000
++# PEANUTS: keep the full 0.1.9 catalog and add SWX, FFT 1.5.1 and Dokapon.
++nxGames=01007EF00011E000,0100000000010000,0100000011D90000,010015100B514000,0100152000022000,010018E011D92000,01001B300B9BE000,01001F5010DFA000,010028600EBDA000,01002DA013484000,01003E601E324000,0100453019AA8000,01004D300C5AE000,010051F0207B2000,01005270232F2000,010055D009F78000,01005CA01580E000,0100606026F12000,010069401ADB8000,01006B601380E000,01006BB00C6F0000,01006F8002326000,01007300020FA000,01008CF01BAAC000,01008DB008C2C000,010093801237C000,01009720213B0000,010097F018538000,010099A00BC1E000,0100A0F00DA68000,0100A6301214E000,0100ABF008968000,0100AD80208A8000,0100B63016916000,0100B8E016F76000,0100BA4026E94000,0100C2901153C000,0100C49025D3E000,0100C510166F0000,0100DCA0064A6000,0100F2C0115B6000,0100F43008C44000,0100F9F00C696000,0100DAE01E4C8000,01006AE02236C000,01007A2027548000,010035F022078000,0100A3D008C5C000,01008F6008C5E000,010051C0134F8000,01008BC024FDE000,01002B00111A2000,01002C9022770000,01006000040C2000,0100DE501433A000,0100F4300BF2C000,010062E01FE0C000,0100F7E00C70E000,010065301A2E0000,010075101EF84000,01003FC01670C000,01009BF0072D4000,0100300012F2A000,0100755017EE0000,010003F003A34000,0100187003A36000,0100F9D023176000,010089B01AB44000,0100BC0018138000,0100563010E0C000,0100739018020000,010085500130A000,01006F600FFC8000,0100A7C01B792000,01003D100E9C6000,01003D200BAA2000,01008FE00E2F6000,0100EB100AB42000,01000EA014150000,0100C5000F294000,010093C0215B4000,0100A9D01C446000,01008C0016544000,01001BB01E8E2000,01004BC0166CC000,0100ACD0163D0000,010057D006492000,010026800E304000,010038B015560000,0100DCF01CDDA000
+diff --git a/android/app/src/main/java/dev/nxnative/android/Updater.java b/android/app/src/main/java/dev/nxnative/android/Updater.java
+index 144c310..cc19aaf 100644
+--- a/android/app/src/main/java/dev/nxnative/android/Updater.java
++++ b/android/app/src/main/java/dev/nxnative/android/Updater.java
+@@ -88,7 +88,7 @@ final class Updater {
+     /** The test app's override (update.txt): key → value; empty in the release app and without the file */
+     private static java.util.Map<String, String> override(Context c) {
+         java.util.Map<String, String> m = new java.util.HashMap<>();
+-        if (BuildConfig.NX_LIVE) return m;
++        if (BuildConfig.NX_LIVE || isPikamonRelease()) return m;
+         File f = new File(c.getExternalFilesDir(null), "update.txt");
+         try {
+             if (!f.isFile()) return m;
+@@ -105,10 +105,15 @@ final class Updater {
+     /** Whether this app checks at all: the release app, or a test app with an update.txt naming a repository or a URL */
+     static boolean available(Context c) { return !sources(c).isEmpty(); }
+ 
++    private static boolean isPikamonRelease() {
++        return BuildConfig.NX_RELEASE && BuildConfig.APPLICATION_ID.equals("dev.nxnative.android.swx");
++    }
++
+     static final String PEANUTS_REPO = "igawa6/peanuts-native";   // PEANUTS: where the Peanuts app's releases are published
+ 
+     /** The sources this app asks, in order: UpdateCheck.SOURCES in the release app, those update.txt names in a test app (none without it) */
+     static List<UpdateCheck.Source> sources(Context c) {
++        if (isPikamonRelease()) return java.util.Collections.singletonList(UpdateCheck.github("hungthe230100-eng/dauphong2"));
+         if (BuildConfig.NX_LIVE) return UpdateCheck.SOURCES;
+         java.util.Map<String, String> o = override(c);
+         List<UpdateCheck.Source> l = new ArrayList<>();
+diff --git a/android/app/src/main/java/dev/peanuts/build/BuildService.java b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+index 1a0c77c..4903010 100644
+--- a/android/app/src/main/java/dev/peanuts/build/BuildService.java
++++ b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+@@ -899,8 +899,41 @@ public final class BuildService extends Service {
+             log("runtime shaders: " + e);
+             return pack;
+         }
+-        int need = RuntimeShaders.missing(jobFile);
+         if (!jobFile.isFile()) return pack;
++        boolean captureNvn;
++        try { captureNvn = RuntimeShaderMap.capturesNvn(getAssets().open("pack/tools.zip"), r.titleId); }
++        catch (IOException e) { captureNvn = false; log("runtime NVN shaders: cannot read the profile flag (" + e.getMessage() + ")"); }
++        if (captureNvn) {
++            int before = RuntimeShaders.capturedNvn(work);
++            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.capturedMapRows(work, r.titleId) > 0) {
++                log("runtime NVN shaders: reusing " + before + " captured shader programs"); return pack;
++            }
++            if (before > 0) log("runtime NVN shaders: found earlier captures; rebuilding the shader profile from them");
++            else log("runtime NVN shaders: starting the isolated capture boot");
++            if (before > 0) {
++                RuntimeShaders.rerunNvn(work, jobFile);
++                progress("prepare", IMPORT_END, "Finishing graphics setup");
++                File rebuilt = stepPrepare(r, dump);
++                int accepted = RuntimeShaderMap.capturedMapRows(work, r.titleId);
++                if (accepted == 0) throw new IOException("Earlier NVN captures could not be validated by the shader splitter. " + Prepare.RETRY_SHARE);
++                log("runtime NVN shaders: rebuilt the Peanuts library from " + accepted + " validated shader records");
++                return rebuilt;
++            }
++            boolean got = new RuntimeShaders(this).captureNvn(r.titleId, work, dump, pack,
++                    (pct, detail) -> progress("prepare", PREPARE_END - 5 + pct * 5 / 100, detail), () -> cancelled);
++            if (cancelled) throw new IOException("Build cancelled.");
++            if (!got) throw new IOException("Finishing graphics setup did not capture an NVN shader. " + Prepare.RETRY_SHARE);
++            RuntimeShaders.rerunNvn(work, jobFile);
++            progress("prepare", IMPORT_END, "Finishing graphics setup");
++            File rebuilt = stepPrepare(r, dump);
++            int after = RuntimeShaders.capturedNvn(work);
++            if (after == 0) throw new IOException("Finishing graphics setup stopped without any NVN shader captures. " + Prepare.RETRY_SHARE);
++            int accepted = RuntimeShaderMap.capturedMapRows(work, r.titleId);
++            if (accepted == 0) throw new IOException("Finishing graphics setup captured NVN data, but the shader splitter could not validate any program. " + Prepare.RETRY_SHARE);
++            log("runtime NVN shaders: rebuilt the Peanuts library from " + accepted + " validated shader records (" + after + " captured program pairs)");
++            return rebuilt;
++        }
++        int need = RuntimeShaders.missing(jobFile);
+         boolean runtime;
+         try { runtime = RuntimeShaders.compilesAtRunTime(this, r.titleId); }
+         catch (IOException e) { log("runtime shaders: cannot tell whether " + name + " compiles shaders at run time (" + e.getMessage() + "); no capture"); return pack; }   // an APK without this title's profile: as before the detector, the build goes on
+diff --git a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+index 4675af7..6ab677a 100644
+--- a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
++++ b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+@@ -1,12 +1,17 @@
+ package dev.peanuts.build;
+ 
++import android.content.Context;
++
+ import java.io.BufferedReader;
+ import java.io.File;
++import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
+ import java.io.InputStreamReader;
+ import java.io.RandomAccessFile;
+ import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.StandardCopyOption;
+ import java.util.HashSet;
+ import java.util.Set;
+ import java.util.zip.ZipEntry;
+@@ -20,6 +25,65 @@ public final class RuntimeShaderMap {
+         return !runtimeKeys(tools, titleId).isEmpty();
+     }
+ 
++    public static boolean capturesNvn(InputStream tools, String titleId) throws IOException {
++        String name = "dm/games/" + titleId + "/game.tsv";
++        try (ZipInputStream zip = new ZipInputStream(tools)) {
++            for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
++                if (!name.equals(e.getName())) continue;
++                BufferedReader r = new BufferedReader(new InputStreamReader(zip, StandardCharsets.UTF_8));
++                for (String line; (line = r.readLine()) != null; ) {
++                    String[] cols = line.split("\\t");
++                    if (cols.length > 1 && cols[0].equals("capture_nvn")) return cols[1].trim().equals("1");
++                }
++                return false;
++            }
++        }
++        throw new IOException("The app's list for this game is missing. Install the app again, then Retry.\n" + titleId);
++    }
++
++    public static File refreshCaptureProfile(Context c, String titleId, File work, File split, File jobDir) throws IOException {
++        File root = new File(work, "capture-profile"), profile = new File(root, titleId);
++        if (!profile.isDirectory() && !profile.mkdirs()) throw new IOException("Could not make the temporary shader profile: " + profile);
++        String prefix = "dm/games/" + titleId + "/";
++        try (ZipInputStream zip = new ZipInputStream(c.getAssets().open("pack/tools.zip"))) {
++            for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
++                String entry = e.getName();
++                if (!entry.startsWith(prefix) || e.isDirectory()) continue;
++                String rel = entry.substring(prefix.length());
++                File out = new File(profile, rel);
++                String base = profile.getCanonicalPath() + File.separator;
++                if (!out.getCanonicalPath().startsWith(base)) throw new IOException("Unsafe profile path in app tools archive: " + entry);
++                File parent = out.getParentFile();
++                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Could not make temporary shader profile folder: " + parent);
++                try (FileOutputStream f = new FileOutputStream(out)) {
++                    byte[] buf = new byte[65536]; int n;
++                    while ((n = zip.read(buf)) >= 0) if (n > 0) f.write(buf, 0, n);
++                }
++            }
++        }
++        if (!new File(profile, "game.tsv").isFile()) throw new IOException("The app's NVN capture profile is missing: " + titleId);
++        for (String table : new String[] {"shader_map.tsv", "shader_facts.tsv", "shader_pairs.tsv", "pso_pairs.tsv"}) {
++            File source = new File(split, table), target = new File(profile, table);
++            if (source.isFile()) Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
++            else Files.deleteIfExists(target.toPath());
++        }
++        File env = new File(jobDir, "env.txt");
++        String text = env.isFile() ? new String(Files.readAllBytes(env.toPath()), StandardCharsets.UTF_8) : "";
++        text = RuntimeShaders.withLine(text, "DM_GAMES_DIR=" + root.getPath());
++        text = RuntimeShaders.withLine(text, "DM_GAMES_FIRST=1");
++        Files.write(env.toPath(), text.getBytes(StandardCharsets.UTF_8));
++        return profile;
++    }
++
++    static int capturedMapRows(File work, String titleId) throws IOException {
++        File map = new File(new File(new File(work, "capture-profile"), titleId), "shader_map.tsv");
++        if (!map.isFile()) return 0;
++        int rows = 0;
++        for (String line : Files.readAllLines(map.toPath(), StandardCharsets.UTF_8))
++            if (!line.isEmpty() && !line.startsWith("#") && !line.startsWith("package\t")) rows++;
++        return rows;
++    }
++
+     private static Set<Long> runtimeKeys(InputStream tools, String titleId) throws IOException {
+         Set<Long> keys = new HashSet<>();
+         String name = "dm/games/" + titleId + "/shader_map.tsv";
+diff --git a/android/app/src/main/java/dev/peanuts/build/RuntimeShaders.java b/android/app/src/main/java/dev/peanuts/build/RuntimeShaders.java
+index 2554c40..ae1567b 100644
+--- a/android/app/src/main/java/dev/peanuts/build/RuntimeShaders.java
++++ b/android/app/src/main/java/dev/peanuts/build/RuntimeShaders.java
+@@ -90,6 +90,52 @@ final class RuntimeShaders {
+ 
+     static File captureDir(File work) { return new File(work, "glslc_capture"); }
+ 
++    static File nvnCaptureDir(File work) { return new File(captureDir(work), "nvn_shdump"); }
++
++    static int capturedNvn(File work) {
++        File dir = nvnCaptureDir(work);
++        String[] names = dir.list((d, n) -> n.endsWith(".ctl") && new File(d, n.substring(0, n.length() - 4) + ".code").isFile());
++        return names == null ? 0 : names.length;
++    }
++
++    static boolean nvnCaptureConfigured(File work, File jobFile) throws IOException {
++        File env = new File(jobFile.getParentFile(), "env.txt");
++        if (!env.isFile()) return false;
++        String text = new String(Files.readAllBytes(env.toPath()), StandardCharsets.UTF_8);
++        return text.contains("DM_NVN_SHDUMP_DIR=" + nvnCaptureDir(work).getPath())
++                && text.contains("DM_GAMES_DIR=" + new File(work, "capture-profile").getPath());
++    }
++
++    boolean captureNvn(String titleId, File work, File game, File pack, Prepare.Progress p, java.util.function.BooleanSupplier cancelled) throws IOException {
++        File root = captureDir(work), dir = nvnCaptureDir(work);
++        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Finishing graphics setup could not make its shader folder. " + Prepare.RETRY_SHARE + "\n" + dir);
++        if (gameAlive()) throw new IOException("Finishing graphics setup needs the game to start, and a game is running. Close it, then tap Retry.");
++        File save = new File(work, "shader-capture-save");
++        Files.deleteIfExists(ShaderCapture.error(root).toPath());
++        try {
++            p.on(0, "Finishing graphics setup");
++            Intent i = ShaderCapture.intent(c, titleId, game, pack, root, save, captureKeys(c, titleId), true);
++            try { c.startActivity(i); }
++            catch (RuntimeException e) { throw new IOException("Android did not let graphics setup start. Open the app and tap Retry.", e); }
++            long t0 = SystemClock.elapsedRealtime(), lastChange = t0;
++            int previous = capturedNvn(work); boolean seen = false;
++            while (!cancelled.getAsBoolean()) {
++                SystemClock.sleep(1000);
++                int have = capturedNvn(work); boolean alive = gameAlive(); seen |= alive;
++                if (have != previous) { previous = have; lastChange = SystemClock.elapsedRealtime(); }
++                long elapsed = SystemClock.elapsedRealtime() - t0;
++                if (seen && have > 0 && elapsed >= 20_000 && SystemClock.elapsedRealtime() - lastChange >= 20_000) break;
++                if (seen && !alive) break;
++                if (!seen && elapsed > START_MS) throw new IOException("Finishing graphics setup could not start the game. " + Prepare.RETRY_SHARE);
++                if (elapsed > CAPTURE_MS) break;
++                p.on((int)Math.min(95, elapsed * 95 / CAPTURE_MS), "Finishing graphics setup: collecting game shaders");
++            }
++        } finally { endGame(); }
++        File error = ShaderCapture.error(root);
++        if (error.isFile()) throw new IOException("Finishing graphics setup stopped. " + Prepare.RETRY_SHARE + "\n" + new String(Files.readAllBytes(error.toPath()), StandardCharsets.UTF_8));
++        return capturedNvn(work) > 0;
++    }
++
+     static int captured(File dir) {
+         String[] l = dir.list((d, n) -> n.endsWith(".glslc"));
+         return l == null ? 0 : l.length;
+@@ -109,7 +155,7 @@ final class RuntimeShaders {
+         Files.deleteIfExists(ShaderCapture.error(dir).toPath());
+         try {
+             p.on(0, "Finishing graphics setup");
+-            Intent i = ShaderCapture.intent(c, titleId, game, pack, dir, save, captureKeys(c, titleId));
++            Intent i = ShaderCapture.intent(c, titleId, game, pack, dir, save, captureKeys(c, titleId), false);
+             try {
+                 c.startActivity(i);
+             } catch (RuntimeException e) {
+@@ -162,6 +208,16 @@ final class RuntimeShaders {
+         }
+     }
+ 
++    static void rerunNvn(File work, File jobFile) throws IOException {
++        rerun(work, jobFile);
++        File env = new File(jobFile.getParentFile(), "env.txt");
++        String text = new String(Files.readAllBytes(env.toPath()), StandardCharsets.UTF_8);
++        text = withLine(text, "DM_NVN_SHDUMP_DIR=" + nvnCaptureDir(work).getPath());
++        text = withLine(text, "DM_GAMES_DIR=" + new File(work, "capture-profile").getPath());
++        text = withLine(text, "DM_GAMES_FIRST=1");
++        Files.write(env.toPath(), text.getBytes(StandardCharsets.UTF_8));
++    }
++
+     private boolean gameAlive() {
+         ActivityManager am = c.getSystemService(ActivityManager.class);
+         List<ActivityManager.RunningAppProcessInfo> l = am == null ? null : am.getRunningAppProcesses();
+diff --git a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java b/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
+index 5da213b..55a85d8 100644
+--- a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
++++ b/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
+@@ -18,13 +18,13 @@ import java.util.List;
+ 
+ /** Internal preparation mode of the non-exported GameActivity; never a normal play session. */
+ public final class ShaderCapture {
+-    private static final String DIR = "pn_capture_dir", SAVE = "pn_capture_save", KEYS = "pn_capture_keys";
++    private static final String DIR = "pn_capture_dir", SAVE = "pn_capture_save", KEYS = "pn_capture_keys", NVN = "pn_capture_nvn";
+     private ShaderCapture() {}
+ 
+-    static Intent intent(android.content.Context c, String title, File game, File pack, File dir, File save, String keys) {
++    static Intent intent(android.content.Context c, String title, File game, File pack, File dir, File save, String keys, boolean nvn) {
+         return new Intent().setClassName(c.getPackageName(), "dev.nxnative.android.GameActivity")
+                 .putExtra("title_id", title).putExtra("name", game.getName()).putExtra("game", game.getPath())
+-                .putExtra("pack", pack.getPath()).putExtra(DIR, dir.getPath()).putExtra(SAVE, save.getPath()).putExtra(KEYS, keys == null ? "" : keys)
++                .putExtra("pack", pack.getPath()).putExtra(DIR, dir.getPath()).putExtra(SAVE, save.getPath()).putExtra(KEYS, keys == null ? "" : keys).putExtra(NVN, nvn)
+                 .putExtra("no_pause", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+     }
+ 
+@@ -41,11 +41,12 @@ public final class ShaderCapture {
+         if (!active(a)) return;
+         // A preparation boot gets no player's save, companion or sound, and no scripted input but the profile's own capture_keys.
+         // PEANUTS: use the host's single default account; a multi-user selector would wait for input during Build.
+-        env.removeIf(s -> s.startsWith("DM_KEYS=") || s.startsWith("DM_SAVE=") || s.startsWith("DM_GLSLC_CAPTURE=")
++        env.removeIf(s -> s.startsWith("DM_KEYS=") || s.startsWith("DM_SAVE=") || s.startsWith("DM_GLSLC_CAPTURE=") || s.startsWith("DM_NVN_SHDUMP=")
+                 || s.startsWith("DM_AUDIO=") || s.startsWith("PN_COMPANION=")
+                 || s.startsWith("DM_USERS=") || s.startsWith("DM_USER="));
+         env.add("DM_SAVE=" + a.getIntent().getStringExtra(SAVE));
+         env.add("DM_GLSLC_CAPTURE=" + a.getIntent().getStringExtra(DIR));
++        if (a.getIntent().getBooleanExtra(NVN, false)) env.add("DM_NVN_SHDUMP=" + new File(a.getIntent().getStringExtra(DIR), "nvn_shdump").getPath());
+         env.add("DM_AUDIO=0");
+         env.add("PN_COMPANION=off");
+         // The empty save can leave a game on a first-run screen that waits for a button (issue #111): the profile's presses get it past
+diff --git a/android/app/src/main/res/drawable/ic_launcher.xml b/android/app/src/main/res/drawable/ic_launcher.xml
+index b145266..4f49fe2 100644
+--- a/android/app/src/main/res/drawable/ic_launcher.xml
++++ b/android/app/src/main/res/drawable/ic_launcher.xml
+@@ -1,6 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!-- Legacy (non-adaptive) icon: a rounded green square with the banana and the variant's badge. The manifest uses @mipmap/ic_launcher (adaptive) -->
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item android:drawable="@drawable/ic_launcher_legacy_bg" />
+-    <item android:drawable="@drawable/ic_launcher_foreground" />
+-</layer-list>
++    <item android:drawable="@drawable/pikamon_launcher" />
++</layer-list>
+\ No newline at end of file
+diff --git a/android/app/src/main/res/drawable/ic_launcher_foreground.xml b/android/app/src/main/res/drawable/ic_launcher_foreground.xml
+index 9f69e17..74cf5a2 100644
+--- a/android/app/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/android/app/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,6 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!-- The happy banana (the launcher header's face, ic_banana_happy.xml; inside the 66 dp safe circle, clear of the badge) and the variant's badge (src/variant-test or src/variant-play, picked by -PnxPlay in build.gradle) -->
+-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item android:drawable="@drawable/ic_banana_happy" />
+-    <item android:drawable="@drawable/ic_launcher_badge" />
+-</layer-list>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="@android:color/transparent" />
++</shape>
+\ No newline at end of file
+diff --git a/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index c78bee3..42bcf8a 100644
+--- a/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -1,6 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/ic_launcher_background" />
++    <background android:drawable="@drawable/pikamon_launcher" />
+     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+-</adaptive-icon>
++</adaptive-icon>
+\ No newline at end of file
+diff --git a/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml b/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+index c78bee3..42bcf8a 100644
+--- a/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
++++ b/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -1,6 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/ic_launcher_background" />
++    <background android:drawable="@drawable/pikamon_launcher" />
+     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+-</adaptive-icon>
++</adaptive-icon>
+\ No newline at end of file
+diff --git a/android/app/src/ondevice/java/dev/nxnative/android/PackService.java b/android/app/src/ondevice/java/dev/nxnative/android/PackService.java
+index 9d95728..287022d 100644
+--- a/android/app/src/ondevice/java/dev/nxnative/android/PackService.java
++++ b/android/app/src/ondevice/java/dev/nxnative/android/PackService.java
+@@ -1182,6 +1182,12 @@ public final class PackService extends Service {
+         }
+         if (s.equals("split")) {
+             Outputs.finish(split);   // every output synced, then the marker: a reboot after the step is recorded done cannot leave cut tables accepted in split/
++            if (!engine.simulated()) {
++                try {
++                    if (dev.peanuts.build.RuntimeShaderMap.capturesNvn(getAssets().open("pack/tools.zip"), j.titleId()))
++                        dev.peanuts.build.RuntimeShaderMap.refreshCaptureProfile(this, j.titleId(), j.dir().getParentFile(), split, j.dir());
++                } catch (IOException e) { return "could not prepare the temporary NVN shader profile: " + e.getMessage(); }
++            }
+             // the scan results go only once job.json records the split done (work()): a kill before that resumes from them instead of scanning everything again
+         }
+         if (checking) return null;   // PEANUTS: the done shaders step stays as it was
+@@ -1226,6 +1232,8 @@ public final class PackService extends Service {
+ 
+     private String splitMatchesProfile(Job j, File split) {
+         if (engine.simulated()) return null;
++        try { if (dev.peanuts.build.RuntimeShaderMap.capturesNvn(getAssets().open("pack/tools.zip"), j.titleId())) return null; }
++        catch (IOException e) { /* keep the normal exact-table check below */ }
+         File have = new File(split, "shader_map.tsv");
+         try {
+             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
+@@ -1318,6 +1326,7 @@ public final class PackService extends Service {
+     private String emptySplit(Job j, File split) {
+         if (engine.simulated()) return null;
+         try {
++            if (dev.peanuts.build.RuntimeShaderMap.capturesNvn(getAssets().open("pack/tools.zip"), j.titleId())) return null;
+             if (!ShaderLibs.mapKeys(new File(split, "shader_map.tsv")).isEmpty() || ShaderLibs.noNvnShaders(new File(PackNative.repo(), "dm/games/" + j.titleId()))) return null;
+         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
+             return null;   // the split's map does not read: splitMatchesProfile says so
+diff --git a/dm/games/010026800E304000/README.md b/dm/games/010026800E304000/README.md
+new file mode 100644
+index 0000000..6133d3e
+--- /dev/null
++++ b/dm/games/010026800E304000/README.md
+@@ -0,0 +1,23 @@
++# Super Robot Wars X (`010026800E304000`)
++
++<!-- PEANUTS: provisional profile and shader tables generated from the user dump; no game or key files are included. -->
++
++**Status: provisional; not yet run on an Android device.** Peanuts successfully rewrote the base build's three modules and translated all 66 shaders into a Vulkan 1.3 library. This confirms that the current host can produce an Android pack. It does not yet confirm that the game boots or renders correctly on a phone.
++
++## Dump examined
++
++- Base game only; no update or DLC in the dump. Its control metadata was not included, so the exact package version is unknown.
++- Program ID: `010026800E304000`.
++- Build IDs: `main` `cefbf4f864b51f37d42a5615181c5f14`, `subsdk0` `16577266bb9797abf6029f85025f6d35`, `sdk` `184751379007f9c50fc96ba4d26a5dca`.
++- SDK `6.4.2`; NVN graphics and CRIWARE middleware. `subsdk0` is `NintendoSDK_movie`.
++- RomFS: 249 files, about 4.98 GB, including 141 CRI CPK archives. These use ITOC tables; the Peanuts CPK reader now supports this index form.
++
++## Generated data
++
++The provisional profile uses `profile_guess.py` memory values (`mem_reserve 0xc0000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000`). They have not been measured on device.
++
++`shader_split.py` found 66 shaders (44 pixel, 22 vertex): 54 from shader files, 10 from data, and 2 from `main`. Peanuts translated all 66; `spirv-val --target-env vulkan1.3` accepted every output. There are no compute shaders in this build.
++
++## Remaining bring-up
++
++Build a test Peanuts APK that includes this profile, then run the game on Android with both the system GPU driver and Turnip. Check startup, title/menu, battle scenes, movies, audio, saves, memory use, and the CPK-backed RomFS. SDK 6.4.2 is older than the SDK 12/16 games the port notes use as references; older SDK API handling is present, but device behavior still needs confirmation. Keep this profile at bring-up status until that run succeeds; do not mark it as playable yet.
+diff --git a/dm/games/010026800E304000/bf_want.tsv b/dm/games/010026800E304000/bf_want.tsv
+new file mode 100644
+index 0000000..54caeb8
+--- /dev/null
++++ b/dm/games/010026800E304000/bf_want.tsv
+@@ -0,0 +1 @@
++# generated
+diff --git a/dm/games/010026800E304000/game.tsv b/dm/games/010026800E304000/game.tsv
+new file mode 100644
+index 0000000..a4c9931
+--- /dev/null
++++ b/dm/games/010026800E304000/game.tsv
+@@ -0,0 +1,35 @@
++# Game profile of Super Robot Wars X (Switch, base build; package version unavailable in this dump)
++# PEANUTS: provisional profile from the user's own dump; custom Android pack built, device validation pending
++
++# ---- Identity ----
++title_id	010026800E304000
++program_id	010026800E304000
++
++# ---- App ----
++name	Super Robot Wars X
++ipa	SuperRobotWarsX.ipa
++app_category	public.app-category.games
++
++# ---- Versions ----
++build	v0	?	main=cefbf4f864b51f37d42a5615181c5f14	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
++package	v0
++shader_versions	v0
++
++# ---- Files ----
++# every module main imports from
++modules	main subsdk0 sdk
++romfs_marker	data/btlc/wp00.cpk
++zip_store	.awb:.bntx:.cpk:.rgba:.usm:.metallib
++
++# ---- Memory ----
++# main sets a heap of at most the pool − 64 MB − 1171 MB of bss (counted as used memory): a 2304 MB heap region
++mem_reserve	0xc0000000
++mem_alias	0x10000000
++mem_stack	0x10000000
++app_pool	0xCD500000
++# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
++sys_resource	0x0
++
++# ---- Shader split ----
++shader_groups	/data/=data /commondata/=commondata /shaders/=shaders
++shader_note	Base build shader tables; device validation pending
+diff --git a/dm/games/010026800E304000/pso_manifest.tsv b/dm/games/010026800E304000/pso_manifest.tsv
+new file mode 100644
+index 0000000..4620515
+--- /dev/null
++++ b/dm/games/010026800E304000/pso_manifest.tsv
+@@ -0,0 +1,2 @@
++# Prewarm seed list (shipped in the app, next to shader_map.tsv). Rows: S<TAB>shader key<TAB>stage / R<TAB>render pipeline key (pso_skey hex) / C<TAB>compute shader key.
++# Provisional profile: empty until recorded on the Mac (DM_PSO_MANIFEST=off DM_PSO_RECORD).
+diff --git a/dm/games/010026800E304000/pso_pairs.tsv b/dm/games/010026800E304000/pso_pairs.tsv
+new file mode 100644
+index 0000000..ccd0445
+--- /dev/null
++++ b/dm/games/010026800E304000/pso_pairs.tsv
+@@ -0,0 +1 @@
++# kind: evidence  supplemental vertex / pixel shader pairs (BAHS program variations and legacy Unity pass-input covers) for vertex output padding and the pipeline prebuild (generated by dm/gfx/tools/shader_split.py, do not edit): vertex key <TAB> pixel key
+diff --git a/dm/games/010026800E304000/readiness.tsv b/dm/games/010026800E304000/readiness.tsv
+new file mode 100644
+index 0000000..363f153
+--- /dev/null
++++ b/dm/games/010026800E304000/readiness.tsv
+@@ -0,0 +1,3 @@
++# PEANUTS: Android pack and 66 Vulkan shaders generated; gameplay has not been tested on a device.
++# Keep this as bring-up until startup, scenes, audio, saves and both driver paths are checked.
++status	bring-up
+diff --git a/dm/games/010026800E304000/shader_facts.tsv b/dm/games/010026800E304000/shader_facts.tsv
+new file mode 100644
+index 0000000..3cd03f6
+--- /dev/null
++++ b/dm/games/010026800E304000/shader_facts.tsv
+@@ -0,0 +1 @@
++# Answer table for translation queries (generated by dm/gfx/tools/shader_split.py, do not edit): key <TAB> fact JSON. No PC shader pairing supplied: only the thread group / shared memory of compute shaders (taken from the control section); other queries get the translator defaults
+diff --git a/dm/games/010026800E304000/shader_map.tsv b/dm/games/010026800E304000/shader_map.tsv
+new file mode 100644
+index 0000000..b455c30
+--- /dev/null
++++ b/dm/games/010026800E304000/shader_map.tsv
+@@ -0,0 +1,69 @@
++# kind: evidence  010026800E304000 shaders (provisional profile) (BNSH / BAHS in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
++# column 5 records where each key first appears; no PC shader pairing supplied
++package	index	stage	dm_ctl_sha16	source
++ps_data.bin	0	pixel	25873a30d5975921	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/duck_f.sb#BNSH@0x0#var0
++vs_data.bin	0	vertex	a73e8d494e62ba25	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/duck_v.sb#BNSH@0x0#var0
++ps_data.bin	1	pixel	653d56365457152b	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr2_f.sb#BNSH@0x0#var0
++vs_data.bin	1	vertex	289d6b40c71ab6c1	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr2_v.sb#BNSH@0x0#var0
++ps_data.bin	2	pixel	8068b68e5188c670	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr3_f.sb#BNSH@0x0#var0
++vs_data.bin	2	vertex	ea74487023c61fec	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr3_v.sb#BNSH@0x0#var0
++ps_data.bin	3	pixel	454d6af4494b9a67	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr4_f.sb#BNSH@0x0#var0
++vs_data.bin	3	vertex	3a6976ad6e43913a	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr4_v.sb#BNSH@0x0#var0
++ps_data.bin	4	pixel	30db18a61824d42b	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr_f.sb#BNSH@0x0#var0
++vs_data.bin	4	vertex	bed6a0fe5b0fb55e	/data/mapetc/mapdataest005switch.cpk/maptop/map_shaders/uvscr_v.sb#BNSH@0x0#var0
++vs_main.bin	0	vertex	40ddfd3075300c49	main#BNSH@0x158c000#var0
++ps_main.bin	0	pixel	41cd8cf1f8958b79	main#BNSH@0x158c000#var0
++ps_shaders.bin	0	pixel	712fafd51bd3a88b	/shaders/sampleutil_clear_p.sb#BNSH@0x0#var0
++vs_shaders.bin	0	vertex	a54f065fb8457614	/shaders/sampleutil_clear_vv.sb#BNSH@0x0#var0
++ps_shaders.bin	1	pixel	d3eeadf115bf7b84	/shaders/sampleutil_collada_skinning_phong_f.sb#BNSH@0x0#var0
++vs_shaders.bin	1	vertex	3cd798efedd09be4	/shaders/sampleutil_collada_skinning_phong_v.sb#BNSH@0x0#var0
++vs_shaders.bin	2	vertex	0a002eb59e5d45b6	/shaders/shader_00.bnsh#BNSH@0x0#var0
++ps_shaders.bin	2	pixel	492946cfc11cd961	/shaders/shader_00.bnsh#BNSH@0x0#var0
++ps_shaders.bin	3	pixel	73da806755d83136	/shaders/shader_00.bnsh#BNSH@0x0#var1
++ps_shaders.bin	4	pixel	1f960cdb840557ad	/shaders/shader_00.bnsh#BNSH@0x0#var2
++ps_shaders.bin	5	pixel	29ca688fc232a8b5	/shaders/shader_00.bnsh#BNSH@0x0#var3
++ps_shaders.bin	6	pixel	25e458d7d2fc65d9	/shaders/shader_01.bnsh#BNSH@0x0#var0
++vs_shaders.bin	3	vertex	3501e5a70d20f4cb	/shaders/shader_01.bnsh#BNSH@0x0#var0
++ps_shaders.bin	7	pixel	d34ea16a76b6113f	/shaders/shader_01.bnsh#BNSH@0x0#var1
++ps_shaders.bin	8	pixel	c46ca063b80b8a3d	/shaders/shader_01.bnsh#BNSH@0x0#var2
++vs_shaders.bin	4	vertex	2c7fae225fee65ad	/shaders/shader_alphafull.bnsh#BNSH@0x0#var0
++ps_shaders.bin	9	pixel	a503d5022a390d1b	/shaders/shader_alphafull.bnsh#BNSH@0x0#var0
++ps_shaders.bin	10	pixel	8fd9825c810f87bb	/shaders/shader_alphafull.bnsh#BNSH@0x0#var1
++ps_shaders.bin	11	pixel	62c6df3aa93d4ff2	/shaders/shader_alphafull.bnsh#BNSH@0x0#var2
++vs_shaders.bin	5	vertex	1912f26183740939	/shaders/shader_alphaonly.bnsh#BNSH@0x0#var0
++ps_shaders.bin	12	pixel	917f19383e895def	/shaders/shader_alphaonly.bnsh#BNSH@0x0#var0
++ps_shaders.bin	13	pixel	7003cac713a0980f	/shaders/shader_alphaonly.bnsh#BNSH@0x0#var1
++ps_shaders.bin	14	pixel	ec9e7c8882301c66	/shaders/shader_alphaonly.bnsh#BNSH@0x0#var2
++vs_shaders.bin	6	vertex	0843783bc6a8e074	/shaders/shader_atest.bnsh#BNSH@0x0#var0
++ps_shaders.bin	15	pixel	242cf79ecd27be55	/shaders/shader_atest.bnsh#BNSH@0x0#var0
++vs_shaders.bin	7	vertex	5134251d402b2990	/shaders/shader_bcs.bnsh#BNSH@0x0#var0
++ps_shaders.bin	16	pixel	5c5fa471f12a5842	/shaders/shader_bcs.bnsh#BNSH@0x0#var0
++ps_shaders.bin	17	pixel	5428d4d329f70363	/shaders/shader_bcs.bnsh#BNSH@0x0#var1
++ps_shaders.bin	18	pixel	a01d7647f9cf1bbc	/shaders/shader_bcs.bnsh#BNSH@0x0#var2
++ps_shaders.bin	19	pixel	3bdd223b145ebc76	/shaders/shader_binary.bnsh#BNSH@0x0#var0
++vs_shaders.bin	8	vertex	a51789b10bb8d7e9	/shaders/shader_binary.bnsh#BNSH@0x0#var0
++ps_shaders.bin	20	pixel	02ed0794578f4319	/shaders/shader_binary.bnsh#BNSH@0x0#var1
++ps_shaders.bin	21	pixel	48a9f31102310a4a	/shaders/shader_binary.bnsh#BNSH@0x0#var2
++ps_shaders.bin	22	pixel	0c07b6f24de55535	/shaders/shader_dim.bnsh#BNSH@0x0#var0
++vs_shaders.bin	9	vertex	d461a3b23fdc0b70	/shaders/shader_dim.bnsh#BNSH@0x0#var0
++ps_shaders.bin	23	pixel	77b87f31eee999c9	/shaders/shader_dim.bnsh#BNSH@0x0#var2
++vs_shaders.bin	10	vertex	4f52db0db072f11d	/shaders/shader_dim_l.bnsh#BNSH@0x0#var0
++ps_shaders.bin	24	pixel	51952353fc145d7f	/shaders/shader_dim_l.bnsh#BNSH@0x0#var0
++ps_shaders.bin	25	pixel	9005064d95d5c55e	/shaders/shader_dim_l.bnsh#BNSH@0x0#var2
++vs_shaders.bin	11	vertex	2db803e3783acaf4	/shaders/shader_drawedge.bnsh#BNSH@0x0#var0
++ps_shaders.bin	26	pixel	5f2cba0a64c46256	/shaders/shader_drawedge.bnsh#BNSH@0x0#var0
++ps_shaders.bin	27	pixel	a0af80b0acfb7d5b	/shaders/shader_drawedge.bnsh#BNSH@0x0#var1
++ps_shaders.bin	28	pixel	61bdb0eaf1ea9499	/shaders/shader_drawedge.bnsh#BNSH@0x0#var2
++ps_shaders.bin	29	pixel	6ca25232a91ca8f3	/shaders/shader_matrix.bnsh#BNSH@0x0#var0
++vs_shaders.bin	12	vertex	c58b942a160e4a68	/shaders/shader_matrix.bnsh#BNSH@0x0#var0
++vs_shaders.bin	13	vertex	1ec274249da77be9	/shaders/shader_matrixuv.bnsh#BNSH@0x0#var0
++ps_shaders.bin	30	pixel	e35519fbd2fced12	/shaders/shader_matrixuv.bnsh#BNSH@0x0#var0
++ps_shaders.bin	31	pixel	08ae353abf02cc60	/shaders/shader_matrixuv.bnsh#BNSH@0x0#var1
++ps_shaders.bin	32	pixel	669f06c0215be399	/shaders/shader_matrixuv.bnsh#BNSH@0x0#var2
++ps_shaders.bin	33	pixel	66b157605c985c43	/shaders/shader_matrixuv.bnsh#BNSH@0x0#var3
++vs_shaders.bin	14	vertex	54577e283d31eb97	/shaders/shader_movie.bnsh#BNSH@0x0#var0
++ps_shaders.bin	34	pixel	64d9691557a3b919	/shaders/shader_movie.bnsh#BNSH@0x0#var0
++vs_shaders.bin	15	vertex	77a29ec5fdd312d6	/shaders/shader_tex_hl.bnsh#BNSH@0x0#var0
++ps_shaders.bin	35	pixel	c8e3377a61af4169	/shaders/shader_tex_hl.bnsh#BNSH@0x0#var0
++ps_shaders.bin	36	pixel	805b6baea70653eb	/shaders/shader_tex_hl.bnsh#BNSH@0x0#var1
++ps_shaders.bin	37	pixel	6efbf2c20be531fc	/shaders/shader_tex_hl.bnsh#BNSH@0x0#var2
+diff --git a/dm/games/010026800E304000/shader_map.tsv.conflicts.tsv b/dm/games/010026800E304000/shader_map.tsv.conflicts.tsv
+new file mode 100644
+index 0000000..35c1b4d
+--- /dev/null
++++ b/dm/games/010026800E304000/shader_map.tsv.conflicts.tsv
+@@ -0,0 +1,2 @@
++# kind: evidence  control-section key conflict rulings: empty
++dm_ctl_sha16	chosen_pc	class	candidates	records
+diff --git a/dm/games/010026800E304000/shader_pairs.tsv b/dm/games/010026800E304000/shader_pairs.tsv
+new file mode 100644
+index 0000000..19db41e
+--- /dev/null
++++ b/dm/games/010026800E304000/shader_pairs.tsv
+@@ -0,0 +1,38 @@
++# kind: evidence  vertex / pixel shader pairs within BNSH variations (generated by dm/gfx/tools/shader_split.py, do not edit): vertex key <TAB> pixel key
++0843783bc6a8e074	242cf79ecd27be55
++0a002eb59e5d45b6	1f960cdb840557ad
++0a002eb59e5d45b6	29ca688fc232a8b5
++0a002eb59e5d45b6	492946cfc11cd961
++0a002eb59e5d45b6	73da806755d83136
++1912f26183740939	7003cac713a0980f
++1912f26183740939	917f19383e895def
++1912f26183740939	ec9e7c8882301c66
++1ec274249da77be9	08ae353abf02cc60
++1ec274249da77be9	669f06c0215be399
++1ec274249da77be9	66b157605c985c43
++1ec274249da77be9	e35519fbd2fced12
++2c7fae225fee65ad	62c6df3aa93d4ff2
++2c7fae225fee65ad	8fd9825c810f87bb
++2c7fae225fee65ad	a503d5022a390d1b
++2db803e3783acaf4	5f2cba0a64c46256
++2db803e3783acaf4	61bdb0eaf1ea9499
++2db803e3783acaf4	a0af80b0acfb7d5b
++3501e5a70d20f4cb	25e458d7d2fc65d9
++3501e5a70d20f4cb	c46ca063b80b8a3d
++3501e5a70d20f4cb	d34ea16a76b6113f
++40ddfd3075300c49	41cd8cf1f8958b79
++4f52db0db072f11d	51952353fc145d7f
++4f52db0db072f11d	9005064d95d5c55e
++5134251d402b2990	5428d4d329f70363
++5134251d402b2990	5c5fa471f12a5842
++5134251d402b2990	a01d7647f9cf1bbc
++54577e283d31eb97	64d9691557a3b919
++77a29ec5fdd312d6	6efbf2c20be531fc
++77a29ec5fdd312d6	805b6baea70653eb
++77a29ec5fdd312d6	c8e3377a61af4169
++a51789b10bb8d7e9	02ed0794578f4319
++a51789b10bb8d7e9	3bdd223b145ebc76
++a51789b10bb8d7e9	48a9f31102310a4a
++c58b942a160e4a68	6ca25232a91ca8f3
++d461a3b23fdc0b70	0c07b6f24de55535
++d461a3b23fdc0b70	77b87f31eee999c9
+diff --git a/dm/games/010038B015560000/README.md b/dm/games/010038B015560000/README.md
+index 52c5715..90d5b5f 100644
+--- a/dm/games/010038B015560000/README.md
++++ b/dm/games/010038B015560000/README.md
+@@ -58,3 +58,10 @@ General host changes first needed here; each applies to every game:
+ ## Open
+ 
+ - No source gives an iPhone measurement (frame rate, footprint); development.md says only "playable on an iPhone".
++
++## Update 1.5.1 static check
++
++- Package target `v524288` (1.5.1), main build ID `ace351a145c07a51f8e239666640a0d8`; its SDK build ID is identical to 1.4.0.
++- The Peanuts shader split of the base RomFS plus 1.5.1 main found 306 shaders (32 compute, 1 geometry, 243 pixel, 30 vertex). All 306 `(package, index, stage, control hash)` rows and all 32 compute facts match this profile; only source offsets differ for the updated main.
++- Main at `+0x12554` and `+0x12558` retains the job-pool wake pattern. The two expected original instructions and replacement branch were checked from the decompressed 1.5.1 NSO. This is static verification; Android runtime boot is still unverified.
++- The 1.5.1 RomFS was extracted by supplying both the base and update tickets to NSTool with the base Program NCA. The effective update RomFS has 37,842 files (about 13.3 GB unpacked). Running the shader split on that RomFS and 1.5.1 main returned the same 306 `(package, index, stage, control hash)` rows and 32 compute facts as this profile; only the 49 `main` source offsets differ.
+diff --git a/dm/games/010038B015560000/game.tsv b/dm/games/010038B015560000/game.tsv
+index a7c29f9..d22c2db 100644
+--- a/dm/games/010038B015560000/game.tsv
++++ b/dm/games/010038B015560000/game.tsv
+@@ -1,4 +1,4 @@
+-# Game profile of FINAL FANTASY TACTICS - The Ivalice Chronicles (Switch, update 1.4.0 = v393216). Plays on the Mac and on the iPhone
++# Game profile of FINAL FANTASY TACTICS - The Ivalice Chronicles (Switch; package target 1.5.1 = v524288; runtime evidence through 1.4.0 on Mac/iPhone).
+ # Format: see dm/games/README.md
+ # Square Enix's engine on SDK 19.3.9 (sdk byte-identical to Hades II's), NVN: main imports only nvnBootstrapLoader, and the bundled OpenGL driver (subsdk0) is not loaded. Files are loose in
+ # resources/ and resources_nx/ (textures .tex, models, CRI ADX audio, CRI USM movies decoded by the game's own CRI Mana on the CPU)
+@@ -15,12 +15,13 @@ app_category	public.app-category.role-playing-games
+ pad_layout	full
+ 
+ # ---- Versions ----
+-# PEANUTS: 1.2.0 shares the SDK and shader tables, not the 1.4.0 main's job-pool patch.
++# PEANUTS: 1.2.0, 1.4.0 and 1.5.1 share the SDK and shader keys; the job-pool patch is registered per main build.
+ build	v262144	1.2.0	main=aaaa1ed3b0a458d66ab322e166622286	sdk=d83a56a5558798414c78ec722867a7da
+ build	v393216	1.4.0	main=3cfd457814dd647f4cd0f0ae9f9454d2	sdk=d83a56a5558798414c78ec722867a7da
+-package	v393216
++build	v524288	1.5.1	main=ace351a145c07a51f8e239666640a0d8	sdk=d83a56a5558798414c78ec722867a7da
++package	v524288
+ # PEANUTS: all 306 map rows are shared; no version-specific keys.
+-shader_versions	v262144 v393216
++shader_versions	v262144 v393216 v524288
+ 
+ # ---- Files ----
+ # load order as on Horizon: main, sdk; not loaded, main takes nothing from it the host does not supply: subsdk0 (NintendoSDK_OpenGL)
+diff --git a/dm/games/010038B015560000/patches.py b/dm/games/010038B015560000/patches.py
+index e802174..f7fdb38 100644
+--- a/dm/games/010038B015560000/patches.py
++++ b/dm/games/010038B015560000/patches.py
+@@ -12,6 +12,11 @@ CUTS = {
+     (0x12554, '000040f9', '000400f9', 'job pool wake: ldr x0,[x0] → str x0,[x0,#8] (pending = nonzero: the woken worker signals once more)'),
+     (0x12558, '36fc1814', 'fdffff17', 'job pool wake: b SignalEvent → b 0x1254c (ldr x0,[x0]; b SignalEvent)'),
+   ],
++  # FINAL FANTASY TACTICS 1.5.1 (v524288) main: same job-pool wait wrapper and wake site, verified against this build by disassembly.
++  'ace351a145c07a51f8e239666640a0d8': [
++    (0x12554, '000040f9', '000400f9', 'job pool wake: ldr x0,[x0] → str x0,[x0,#8] (pending = nonzero: the woken worker signals once more)'),
++    (0x12558, '720d1914', 'fdffff17', 'job pool wake: b SignalEvent → b 0x1254c (ldr x0,[x0]; b SignalEvent)'),
++  ],
+ }
+ 
+ # How general each patch is and could be (dm/tools/docs_patches.py "Binding", listed in docs/agents/game-patches.md): what, its binding now, the loosest it could have (goal),
+diff --git a/dm/games/0100DCF01CDDA000/README.md b/dm/games/0100DCF01CDDA000/README.md
+new file mode 100644
+index 0000000..42cc6db
+--- /dev/null
++++ b/dm/games/0100DCF01CDDA000/README.md
+@@ -0,0 +1,19 @@
++# DOKAPON! Sword of Fury
++
++Provisional Peanuts profile for the user's own base dump and update v1.2.1.
++
++## Verified from the supplied files
++
++- Application title ID: `0100DCF01CDDA000`; update title ID `0100DCF01CDDA800`, CNMT version `655360` (display version 1.2.1).
++- Base and update module build IDs are listed in `game.tsv`. The update loads `main`, `subsdk0` (NintendoSDK_movie) and `sdk`.
++- The update RomFS has `Opening.ogv`, used as the profile `romfs_marker`, verified directly in the supplied v1.2.1 RomFS. The current shader splitter found no programs in supported file formats. That scan does not establish that the game has no shaders: the game registers NVN programs at runtime, and the host can save missing programs as `<key>.ctl` and `<key>.code`.
++
++## Runtime profile source
++
++The memory partition values in `game.tsv` are copied from the generated `0100DCF01CDDA000_survey/survey.md` (`profile_guess` output). They are file-derived provisional values, not device-measured heap results.
++
++## Peanuts capture path
++
++The profile opts into an isolated first-build capture (`capture_nvn=1`). Android Build starts the game with an empty isolated save and `DM_NVN_SHDUMP`, collects missing NVN program pairs, then reruns the split and Vulkan translation with those captures. The generated profile tables stay in that game's work folder and do not change any other title's shader tables.
++
++The captured shaders are validated by `shader_split.py` before they enter the generated map. The game has not yet been booted on a Peanuts Android device, so successful capture, complete shader coverage, and rendered graphics remain unverified. If the capture does not collect shaders from the game's opening/menu, the route needs additional scripted input or a game-specific container reader.
+diff --git a/dm/games/0100DCF01CDDA000/game.tsv b/dm/games/0100DCF01CDDA000/game.tsv
+new file mode 100644
+index 0000000..65fe0cf
+--- /dev/null
++++ b/dm/games/0100DCF01CDDA000/game.tsv
+@@ -0,0 +1,34 @@
++# Provisional Peanuts profile for DOKAPON! Sword of Fury (Switch; update v1.2.1).
++# Shader programs were not found in the current RomFS scan. Android Build captures NVN programs at runtime, then re-splits and translates them.
++
++# ---- Identity ----
++title_id	0100DCF01CDDA000
++program_id	0100DCF01CDDA000
++
++# ---- App ----
++name	DOKAPON! Sword of Fury
++ipa	DokaponSwordOfFury.ipa
++app_category	public.app-category.role-playing-games
++
++# ---- Versions ----
++build	v0	1.0.0	main=ab9ff2c34d818ea100b363d1da8f78e4	subsdk0=091bc184412bfb0ec5e395eafa4f7dd1	sdk=12f161039300861f1054371f0e36b8c9
++build	v655360	1.2.1	main=821adf4613892658083563bfab5a0c4f	subsdk0=fc537f0b21c880e89d6f247d22a150ca	sdk=148394139d9d26ca8afd5c9ba5d30601
++package	v655360
++romfs_marker	Opening.ogv
++shader_versions	v655360
++
++# Horizon loads main, subsdk0 (NintendoSDK_movie) and sdk for this update.
++modules	main subsdk0 sdk
++
++# Memory defaults copied from this game's generated survey/profile_guess
++mem_reserve	0x100000000
++mem_alias	0x10000000
++mem_stack	0x10000000
++app_pool	0xCD500000
++sys_resource	0x0
++
++# The game registers runtime NVN programs absent from the current shader containers scan.
++# Build starts the title in an isolated session, saves missing programs, then re-splits and translates them.
++capture_nvn	1
++shader_groups	/ = other
++shader_note	Runtime NVN shader capture; graphics validation pending
+diff --git a/dm/games/0100DCF01CDDA000/pso_pairs.tsv b/dm/games/0100DCF01CDDA000/pso_pairs.tsv
+new file mode 100644
+index 0000000..ccd0445
+--- /dev/null
++++ b/dm/games/0100DCF01CDDA000/pso_pairs.tsv
+@@ -0,0 +1 @@
++# kind: evidence  supplemental vertex / pixel shader pairs (BAHS program variations and legacy Unity pass-input covers) for vertex output padding and the pipeline prebuild (generated by dm/gfx/tools/shader_split.py, do not edit): vertex key <TAB> pixel key
+diff --git a/dm/games/0100DCF01CDDA000/shader_facts.tsv b/dm/games/0100DCF01CDDA000/shader_facts.tsv
+new file mode 100644
+index 0000000..3ee9a4c
+--- /dev/null
++++ b/dm/games/0100DCF01CDDA000/shader_facts.tsv
+@@ -0,0 +1 @@
++# Answer table for translation queries (generated by dm/gfx/tools/shader_split.py, do not edit): key <TAB> fact JSON. Captured NVN programs supply control sections; other translation queries use the builder defaults.
+diff --git a/dm/games/0100DCF01CDDA000/shader_map.tsv b/dm/games/0100DCF01CDDA000/shader_map.tsv
+new file mode 100644
+index 0000000..dec5489
+--- /dev/null
++++ b/dm/games/0100DCF01CDDA000/shader_map.tsv
+@@ -0,0 +1,3 @@
++# kind: evidence  Runtime NVN shaders captured by Peanuts Android Build (dm/gfx/tools/shader_split.py)
++# column 5 records where each key first appears; this profile has no PC shader pairing data
++package	index	stage	dm_ctl_sha16	source
+diff --git a/dm/games/0100DCF01CDDA000/shader_pairs.tsv b/dm/games/0100DCF01CDDA000/shader_pairs.tsv
+new file mode 100644
+index 0000000..ac32dd3
+--- /dev/null
++++ b/dm/games/0100DCF01CDDA000/shader_pairs.tsv
+@@ -0,0 +1 @@
++# kind: evidence  vertex / pixel shader pairs within BNSH variations (generated by dm/gfx/tools/shader_split.py, do not edit): vertex key <TAB> pixel key
+diff --git a/dm/games/README.md b/dm/games/README.md
+index fb46ad4..10d3872 100644
+--- a/dm/games/README.md
++++ b/dm/games/README.md
+@@ -89,6 +89,7 @@ One row per profile; the notes are each profile's `README.md`.
+ | [Dead Cells](0100646009FBE000/README.md) | `0100646009FBE000` | 1.25.0 | 13.3.5 | Heaps / HashLink (HL/C) | NVN |
+ | [Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2](0100AD80208A8000/README.md) | `0100AD80208A8000` | 1.80 | 16.2.3 | Unreal Engine 5.3.2 | NVN <!-- PEANUTS: Peanuts-only profile --> |
+ | [Diablo III: Eternal Collection](01001B300B9BE000/README.md) | `01001B300B9BE000` | 2.7.7.92380 | 8.2.0 | Blizzard's engine, FMOD | NVN |
++| [DOKAPON! Sword of Fury](0100DCF01CDDA000/README.md) | `0100DCF01CDDA000` | 1.2.1 | 21.4.4 | not identified | NVN <!-- PEANUTS: provisional; runtime shader capture and device graphics validation pending --> |
+ | [Digimon Story Time Stranger](010062E01FE0C000/README.md) | `010062E01FE0C000` | 1.2.2 | 20.5.21 | Media.Vision's engine (MVGL archives), CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
+ | [Digimon Story Cyber Sleuth: Complete Edition](010014E00DB56000/README.md) | `010014E00DB56000` | 1.0.3 | 6.4.0 | Media.Vision MVGL | OpenGL |
+ | [Donkey Kong Bananza](040074A01BF12000/README.md) | `040074A01BF12000` | v458752 (Switch 2) | 20.5.19 (Ounce) | Nintendo EPD (sead / agl / gsys) | NVN2 |
+@@ -218,6 +219,7 @@ One row per profile; the notes are each profile's `README.md`.
+ | [Super Mario RPG](0100BC0018138000/README.md) | `0100BC0018138000` | 1.0.1 | 14.3.1 | Unity 2021.3.15f1 IL2CPP, CRIWARE | NVN <!-- PEANUTS: nxnative's profile, taken as it is --> |
+ | [Super Monkey Ball Banana Rumble](010031F019294000/README.md) | `010031F019294000` | 2.20 | 17.5.8 | Unity 2022.3.30f1 IL2CPP, CRIWARE, FMOD | NVN |
+ | [SUPER ROBOT WARS Y](010063301BD50000/README.md) | `010063301BD50000` | 1.4.1 | 18.3.5 | Unity 2022.3.44f1 IL2CPP, CRIWARE | NVN |
++| [Super Robot Wars X](010026800E304000/README.md) | `010026800E304000` | v0 (base; exact version unknown) | 6.4.2 | Unidentified native engine, CRIWARE | NVN <!-- PEANUTS: provisional; pack built, Android device test pending -->
+ | [Super Smash Bros. Ultimate](01006A800016E000/README.md) | `01006A800016E000` | 13.0.5 | 8.2.1 | Bandai Namco / Sora's engine | NVN |
+ | [Taiko Risshiden V DX](0100346017304000/README.md) | `0100346017304000` | 1.1.1 | 12.3.3 | Koei Tecmo's KTGL | NVN |
+ | [Team Sonic Racing](010092B0091D0000/README.md) | `010092B0091D0000` | 1.0.3 | 5.6.0 | Sumo Digital's engine, Wwise | NVN |
+diff --git a/dm/gfx/tools/cpk.py b/dm/gfx/tools/cpk.py
+index 5c2c49b..26d90ba 100644
+--- a/dm/gfx/tools/cpk.py
++++ b/dm/gfx/tools/cpk.py
+@@ -55,7 +55,7 @@ def utf(d, o=0):
+     return sz(tn), rows
+ 
+ def files(path):
+-    """→ [(path in the archive, offset, stored length, length)] of a CPK; a file with both a TOC and an ITOC only by its TOC (Bayonetta 2's have names)"""
++    """→ [(path in the archive, offset, stored length, length)] of a CPK; prefer names from a TOC, else read the ID-indexed ITOC"""
+     with open(path, 'rb') as f:
+         h = f.read(0x800)
+         if h[:4] != b'CPK ': raise ValueError(f'{path}: not a CPK')
+@@ -63,16 +63,40 @@ def files(path):
+         if 0x10 + n > len(h): f.seek(0); h = f.read(0x10 + n)
+         _, (hd,) = utf(utf_at(h, 0x10, n))
+         toc, ctt = hd.get('TocOffset'), hd.get('ContentOffset')
+-        if not toc: raise ValueError(f'{path}: no TOC (ITOC only is not read)')
+-        f.seek(toc); t = f.read(0x10)
+-        if t[:4] != b'TOC ': raise ValueError(f'{path}: no TOC at {toc:#x}')
+-        n = struct.unpack_from('<I', t, 8)[0]; f.seek(toc + 0x10); t = utf_at(f.read(n), 0, n)
+-    base = min(toc, ctt) if ctt else toc
+-    out = []
+-    for r in utf(t)[1]:
+-        nm = (r['DirName'] + '/' if r.get('DirName') else '') + r['FileName']
+-        out.append((nm, base + r['FileOffset'], r['FileSize'], r['ExtractSize'] if r.get('ExtractSize') is not None else r['FileSize']))
+-    return out
++        absent = (None, 0xffffffffffffffff)
++        if toc not in absent:
++            f.seek(toc); t = f.read(0x10)
++            if t[:4] != b'TOC ': raise ValueError(f'{path}: no TOC at {toc:#x}')
++            n = struct.unpack_from('<I', t, 8)[0]; f.seek(toc + 0x10); t = utf_at(f.read(n), 0, n)
++            base = min(toc, ctt) if ctt not in absent and ctt else toc
++            out = []
++            for r in utf(t)[1]:
++                nm = (r['DirName'] + '/' if r.get('DirName') else '') + r['FileName']
++                out.append((nm, base + r['FileOffset'], r['FileSize'], r['ExtractSize'] if r.get('ExtractSize') is not None else r['FileSize']))
++            return out
++
++        itoc, = (hd.get('ItocOffset'),)
++        if itoc in absent: raise ValueError(f'{path}: no TOC or ITOC')
++        f.seek(itoc); t = f.read(0x10)
++        if t[:4] != b'ITOC': raise ValueError(f'{path}: no ITOC at {itoc:#x}')
++        n = struct.unpack_from('<I', t, 8)[0]; f.seek(itoc + 0x10); t = utf_at(f.read(n), 0, n)
++        _, rows = utf(t)
++        if len(rows) != 1: raise ValueError(f'{path}: ITOC has {len(rows)} rows, expected one')
++        entries = []
++        for table_name in ('DataL', 'DataH'):
++            data = rows[0].get(table_name)
++            if data:
++                _, subrows = utf(data)
++                entries.extend((r['ID'], r['FileSize'], r.get('ExtractSize')) for r in subrows)
++        align = hd.get('Align') or 1
++        if ctt in absent: raise ValueError(f'{path}: ITOC has no ContentOffset')
++        offset = ctt
++        out = []
++        for ident, stored, extracted in sorted(entries):
++            size = stored
++            out.append((f'ID{ident}.bin', offset, size, extracted if extracted is not None else size))
++            offset += (size + align - 1) // align * align
++        return out
+ 
+ _BITS = [format(i, '08b') for i in range(256)]
+ def crilayla(c):
+diff --git a/peanuts/UPSTREAM-EDITS.md b/peanuts/UPSTREAM-EDITS.md
+index 6aba67b..f3ec3bf 100644
+--- a/peanuts/UPSTREAM-EDITS.md
++++ b/peanuts/UPSTREAM-EDITS.md
+@@ -108,6 +108,7 @@ not edited (see table above).
+ | `dm/games/010035F022078000/` (new: `game.tsv`, `README.md`, the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for DRAGON BALL: Sparking! ZERO |
+ | `dm/games/01006B601380E000/` (new: `game.tsv`, `README.md`, the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Kirby's Return to Dream Land Deluxe |
+ | `dm/games/0100C5000F294000/` (new: `game.tsv`, `README.md`, the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Battle Brothers |
++| `dm/games/010026800E304000/` (new: `game.tsv`, `readiness.tsv`, `README.md`, shader tables) + its row in `dm/games/README.md` and `android/app/gradle.properties` | marked (`game.tsv`, `readiness.tsv`, the note, table row and APK-list comment); shader tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: provisional Super Robot Wars X profile; pack built, device validation pending |
+ | `dm/games/0100DE501433A000/` (new: `game.tsv`, `README.md`, the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for Tetris Effect: Connected |
+ | `dm/games/010085500130A000/` (new: `game.tsv`, `README.md`, the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: Banana Native has no profile for LEGO CITY UNDERCOVER |
+ | `dm/games/01008FE00E2F6000/` (new: `game.tsv`, `README.md`, the shader tables) + its row in `dm/games/README.md` | marked (`game.tsv`, the note, the row); tables allow-listed in `peanuts/upstream-unmarked.txt` | could be: new One Piece Pirate Warriors 4 profile |
+diff --git a/peanuts/upstream-unmarked.txt b/peanuts/upstream-unmarked.txt
+index be290f8..3f942d6 100644
+--- a/peanuts/upstream-unmarked.txt
++++ b/peanuts/upstream-unmarked.txt
+@@ -424,3 +424,10 @@ dm/games/01004BC0166CC000/shader_pairs.tsv	Generated vertex and pixel key pairs.
+ dm/games/01004BC0166CC000/pso_pairs.tsv	Generated supplemental pipeline key pairs.
+ dm/games/01004BC0166CC000/pso_manifest.tsv	Generated pipeline seed list.
+ dm/games/01004BC0166CC000/bf_want.tsv	Generated shader auxiliary table.
++dm/games/010026800E304000/bf_want.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
++dm/games/010026800E304000/pso_manifest.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
++dm/games/010026800E304000/pso_pairs.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
++dm/games/010026800E304000/shader_facts.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
++dm/games/010026800E304000/shader_map.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
++dm/games/010026800E304000/shader_map.tsv.conflicts.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
++dm/games/010026800E304000/shader_pairs.tsv	Super Robot Wars X generated table from the base build; game.tsv and README.md carry PEANUTS markers
+diff --git a/scripts/pack_android.py b/scripts/pack_android.py
+index 71375b9..b9b8863 100755
+--- a/scripts/pack_android.py
++++ b/scripts/pack_android.py
+@@ -1029,7 +1029,7 @@ def require_shaders(g):
+     """Stops a pack of a profile whose shader_map.tsv has no rows and that does not say the game has no NVN shaders, before a shader package or a library left by
+     an earlier run (both empty, and current by every check) is packed"""
+     f = g.dir / 'shader_map.tsv'
+-    if f.is_file() and not map_keys(f) and not no_nvn_shaders(g):
++    if f.is_file() and not map_keys(f) and not no_nvn_shaders(g) and g.get('capture_nvn', '0') != '1':
+         raise Error(f'the profile {g.id} has no shader in its shader_map.tsv, and does not say that the game has none: its shader library would be empty, and the game '
+                     f'could not draw. The game keeps its shaders in a form shader_split.py does not read yet (the profile\'s README.md says where, when that is known). '
+                     f'--no-shaders packs the code alone')
+@@ -1062,7 +1062,7 @@ def split_shaders(a, g, vdir, pkg, parts=None, aoc=(), nros=None):   # parts: th
+     r = subprocess.run([py, str(SPLIT), str(rd), str(ed / 'main'), str(tmp / 'pkg'),
+                         *[str(tmp / f) for f in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')], *([','.join(map(str, aoc))] if aoc else [])], env=env)
+     if r.returncode: raise Error(f'shader_split.py exit code {r.returncode}')
+-    if not map_keys(tmp / 'shader_map.tsv') and not no_nvn_shaders(g): raise Error(empty_split(g, rd, tmp))   # PEANUTS: no shader read is a failure, not an empty library
++    if not map_keys(tmp / 'shader_map.tsv') and not no_nvn_shaders(g) and g.get('capture_nvn', '0') != '1': raise Error(empty_split(g, rd, tmp))   # PEANUTS: no shader read is a failure, not an empty library
+     ver = getattr(a, 'pack_ver', None)   # PEANUTS: the dump's version (main), for the shaders only another listed version has (may_lack)
+     if ooz: ooz_split_checked(ooz, g, tmp, ver)   # PEANUTS: the ooz decoder's output is taken only when the split's keys are the profile's
+     want: set[str] = set(); have: set[str] = set()   # PEANUTS(upstream-candidate): no profile table means no absent keys.
