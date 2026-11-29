@@ -3,10 +3,6 @@ name: Build and release Peanuts 0.1.9 SWX + FFT + Dokapon
 on:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/build-swx-apk.yml"
-      - "Super-Robot-Wars-X.patch"
-      - "pikamon_launcher.webp"
   workflow_dispatch:
 
 permissions:
@@ -149,3 +145,37 @@ jobs:
           TAG="v${VERSION}"
           APK="peanuts-native/android/app/out/peanuts-native-${VERSION}.apk"
           gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "PIKAMON ${VERSION}" --generate-notes
+
+      - name: Verify that the previous app detects the published APK
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          src=peanuts-native/android/app/src/main/java/dev/nxnative/android
+          work=$(mktemp -d)
+          cat > "$work/ReleaseCheck.java" <<'JAVA'
+          package dev.nxnative.android;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          class ReleaseCheck {
+              public static void main(String[] args) throws Exception {
+                  var feed = UpdateCheck.parse(Files.readString(Path.of(args[0])), UpdateCheck.github(args[1]));
+                  var update = UpdateCheck.pick(feed, UpdateCheck.appVersion(args[2]));
+                  if (update == null || !update.tag().equals("v" + args[3])
+                          || !update.apk.name.equals("peanuts-native-" + args[3] + ".apk")) {
+                      throw new IllegalStateException("Published APK is not visible to the updater");
+                  }
+                  System.out.println(args[2] + " detects " + update.tag() + " at " + update.apk.url);
+              }
+          }
+          JAVA
+          javac -d "$work" "$src/Json.java" "$src/UpdateCheck.java" "$work/ReleaseCheck.java"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --retry 2 "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=30&check=$GITHUB_RUN_ID-$attempt" -o "$work/releases.json" &&
+               java -cp "$work" dev.nxnative.android.ReleaseCheck "$work/releases.json" "$GITHUB_REPOSITORY" "0.1.$((CODE-1))" "$VERSION"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
