@@ -41,7 +41,7 @@ jobs:
       - name: Set stable app version
         id: version
         run: |
-          CODE=$((32 + GITHUB_RUN_NUMBER))
+          CODE=33
           VERSION="0.1.${CODE}"
           echo "name=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
