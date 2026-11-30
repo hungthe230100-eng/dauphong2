@@ -903,3 +903,45 @@ index 71375b9..b9b8863 100755
      ver = getattr(a, 'pack_ver', None)   # PEANUTS: the dump's version (main), for the shaders only another listed version has (may_lack)
      if ooz: ooz_split_checked(ooz, g, tmp, ver)   # PEANUTS: the ooz decoder's output is taken only when the split's keys are the profile's
      want: set[str] = set(); have: set[str] = set()   # PEANUTS(upstream-candidate): no profile table means no absent keys.
+@@ -1149,7 +1149,16 @@
+         tmp = d_.with_name(f + '.partial')
+         if f == VK_LIB: copy_counted(s_, tmp, 'copying the shaders into the build')  # PEANUTS: build text in the player's words (0.1.8)
+         else: shutil.copyfile(s_, tmp); copy_time(s_, tmp)   # PEANUTS(upstream-candidate): not copy2, whose copystat stops on a microSD card (copy_time, #495)
+         os.replace(tmp, d_)   # replace: Windows' rename does not take an existing name
++    shipped_dir = REPO / 'dm/games' / g.id
++    if g.get('capture_nvn', '0') == '1' and g.dir.resolve() != shipped_dir.resolve():
++        shipped = game.Game(shipped_dir)
++        if shipped.get('capture_nvn', '0') == '1':
++            stamp = dst / dmsh_chain.STAMP
++            temp = stamp.with_suffix('.tmp')
++            write_lf(temp, (lib / dmsh_chain.STAMP).read_text(encoding='utf-8').rstrip('\n')
++                     + '\ncapture_base\t' + dmsh_chain.inputs(shipped) + '\n')
++            os.replace(temp, stamp)
+     others = sorted(o.name for o in (out / 'shaders').iterdir() if o.name != name and o.name.startswith(VK_PREFIX) and o.is_dir())
+     if others:   # kept: another APK (the test and the play app, an older build) may load one of them from this pack; delete by hand to save the space
+         print(f'shaders: kept the libraries of other versions in {out / "shaders"}: {", ".join(others)} (about 350 MB each)')
+diff --git a/android/app/src/main/java/dev/nxnative/android/Pack.java b/android/app/src/main/java/dev/nxnative/android/Pack.java
+--- a/android/app/src/main/java/dev/nxnative/android/Pack.java
++++ b/android/app/src/main/java/dev/nxnative/android/Pack.java
+@@ -198,7 +198,21 @@
+                     return "The pack's shader library (" + lib + ") cannot be read: " + e2.getMessage();
+                 }
+             }
+             if (inputs.equals(st.get("inputs"))) return null;
++            String captured = st.get("inputs");
++            boolean legacyDokapon = "0100DCF01CDDA000".equalsIgnoreCase(titleId)
++                    && "6e406552ced2".equals(inputs) && "1ed9bc5cd0ff".equals(captured);
++            if (legacyDokapon || inputs.equals(st.get("capture_base"))) {
++                try (RandomAccessFile file = new RandomAccessFile(lib, "r")) {
++                    byte[] header = new byte[72];
++                    file.readFully(header);
++                    String game = new String(header, 40, 16, StandardCharsets.US_ASCII);
++                    String digest = new String(header, 56, 16, StandardCharsets.US_ASCII).replace("\0", "").trim();
++                    if (game.equalsIgnoreCase(titleId) && digest.equals(captured)) return null;
++                } catch (IOException e) {
++                    return "Cannot read the captured shader library: " + e.getMessage();
++                }
++            }
+             return "The pack's shader library was built from other shader tables (inputs " + st.get("inputs") + ") than this app's (" + inputs
+                     + "): its shaders need making again.";
+         }
