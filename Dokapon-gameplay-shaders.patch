@@ -1,0 +1,65 @@
+diff --git a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java b/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
+--- a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
++++ b/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
+@@ -38,7 +38,21 @@
+     }
+ 
+     public static void environment(Activity a, List<String> env) {
+-        if (!active(a)) return;
++        if (!active(a)) {
++            String title = a.getIntent().getStringExtra("title_id");
++            String dump = a.getIntent().getStringExtra("game");
++            if ("0100DCF01CDDA000".equalsIgnoreCase(title) && dump != null
++                    && env.stream().noneMatch(entry -> entry.startsWith("DM_NVN_SHDUMP="))) {
++                try {
++                    File dir = RuntimeShaders.nvnCaptureDir(Upstream.workOf(new File(dump), title));
++                    if (dir.isDirectory() || dir.mkdirs()) env.add("DM_NVN_SHDUMP=" + dir.getPath());
++                    else android.util.Log.w("nxnative", "Cannot create gameplay shader capture directory");
++                } catch (ReflectiveOperationException | RuntimeException e) {
++                    android.util.Log.w("nxnative", "Gameplay shader capture unavailable", e);
++                }
++            }
++            return;
++        }
+         // A preparation boot gets no player's save, companion or sound, and no scripted input but the profile's own capture_keys.
+         // PEANUTS: use the host's single default account; a multi-user selector would wait for input during Build.
+         env.removeIf(s -> s.startsWith("DM_KEYS=") || s.startsWith("DM_SAVE=") || s.startsWith("DM_GLSLC_CAPTURE=") || s.startsWith("DM_NVN_SHDUMP=")
+diff --git a/android/app/src/main/java/dev/peanuts/build/BuildService.java b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+--- a/android/app/src/main/java/dev/peanuts/build/BuildService.java
++++ b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+@@ -905,7 +905,7 @@
+         catch (IOException e) { captureNvn = false; log("runtime NVN shaders: cannot read the profile flag (" + e.getMessage() + ")"); }
+         if (captureNvn) {
+             int before = RuntimeShaders.capturedNvn(work);
+-            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.capturedMapRows(work, r.titleId) > 0) {
++            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId)) {
+                 log("runtime NVN shaders: reusing " + before + " captured shader programs"); return pack;
+             }
+             if (before > 0) log("runtime NVN shaders: found earlier captures; rebuilding the shader profile from them");
+diff --git a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+--- a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
++++ b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+@@ -75,7 +75,22 @@
+         return profile;
+     }
+ 
+-    static int capturedMapRows(File work, String titleId) throws IOException {
++    static boolean hasAllCapturedKeys(File work, String titleId) throws IOException {
++        File map = new File(new File(new File(work, "capture-profile"), titleId), "shader_map.tsv");
++        if (!map.isFile()) return false;
++        Set<String> keys = new HashSet<>();
++        for (String row : Files.readAllLines(map.toPath(), StandardCharsets.UTF_8)) {
++            String[] cols = row.split("\\t");
++            if (cols.length >= 5 && cols[3].matches("[0-9a-f]{16}")) keys.add(cols[3]);
++        }
++        File dir = RuntimeShaders.nvnCaptureDir(work);
++        String[] names = dir.list((d, n) -> n.matches("[0-9a-f]{16}\\.ctl") && new File(d, n.substring(0, 16) + ".code").isFile());
++        if (names == null || names.length == 0) return false;
++        for (String name : names) if (!keys.contains(name.substring(0, 16))) return false;
++        return true;
++    }
++
++    static int capturedMapRows(File work, String titleId) throws IOException {
+         File map = new File(new File(new File(work, "capture-profile"), titleId), "shader_map.tsv");
+         if (!map.isFile()) return 0;
+         int rows = 0;
