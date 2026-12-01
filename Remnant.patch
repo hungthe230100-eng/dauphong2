@@ -192,7 +192,7 @@ diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
  #include <sys/mman.h>
  #include <errno.h>
  #if PLAT_MAC
-@@ -1080,6 +1081,40 @@
+@@ -1080,6 +1081,53 @@
  }
  // The Android frame replayer (vka_replay.c): a captured program's stage keys (its shader data is not in the capture)
  void nvn_prog_keys_set(const prog_t *p, const uint8_t key[6][8], uint8_t ok) { prog_keys_t *k = pk_get(p, 1); memcpy(k->key, key, sizeof k->key); k->ok = ok; }
@@ -203,7 +203,20 @@ diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
 +    if (snprintf(dest, sizeof dest, "%s/%s.%s", dir, key, ext) >= (int)sizeof dest ||
 +        snprintf(tmp, sizeof tmp, "%s.tmp.XXXXXX", dest) >= (int)sizeof tmp) return 0;
 +    struct stat st;
-+    if (stat(dest, &st) == 0 && st.st_size == (off_t)size) return 1;
++    if (stat(dest, &st) == 0 && st.st_size == (off_t)size) {
++        FILE *old = fopen(dest, "rb");
++        if (old) {
++            unsigned char buf[4096];
++            size_t pos = 0;
++            while (pos < size) {
++                size_t n = size - pos < sizeof buf ? size - pos : sizeof buf;
++                if (fread(buf, 1, n, old) != n || memcmp(buf, (const char *)bytes + pos, n)) break;
++                pos += n;
++            }
++            fclose(old);
++            if (pos == size) return 1;
++        }
++    }
 +    int fd = mkstemp(tmp);
 +    if (fd < 0) return 0;
 +    FILE *file = fdopen(fd, "wb");
@@ -233,7 +246,7 @@ diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
  NVN(nvnProgramSetShaders, NVNboolean, NVNprogram *p, int n, const NVNshaderData *sd) {
      prog_t *o = (prog_t *)p;
      if (n < 0 || n > 6) { LOG("[RED] ProgramSetShaders stage count %d", n); return 0; }
-@@ -1092,6 +1127,7 @@
+@@ -1092,6 +1140,7 @@
      k->ok = 0;
      for (int i = 0; i < n; i++) {
          if (keys_hash(&sd[i], 1, k->key[i])) { k->ok |= (uint8_t)(1u << i); nvn_tf_ctl_note(k->key[i], sd[i].control); /* PEANUTS: transform feedback layout (above) */ }
@@ -253,3 +266,36 @@ diff --git a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java b/an
          if (!active(a)) {
              String title = a.getIntent().getStringExtra("title_id");
              String dump = a.getIntent().getStringExtra("game");
+diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
+--- a/dm/gfx/nvn/hle_nvn.c
++++ b/dm/gfx/nvn/hle_nvn.c
+@@ -1073,8 +1073,15 @@
+ int prog_key_ready(const prog_t *p, unsigned st) { if (st >= p->nstage) return 0; prog_keys_t *k = pk_get(p, 0); return k && (k->ok >> st & 1); }
++static void remnant_capture_stage(const NVNshaderData *stage, const uint8_t digest[8]);
+ int prog_key(const prog_t *p, unsigned st, uint8_t key[8]) {
+     if (st >= p->nstage) return 0;
+     prog_keys_t *k = pk_get(p, 1);
+-    if (!(k->ok >> st & 1)) { if (keys_hash(&p->sd[st], 0, k->key[st])) nvn_tf_ctl_note(k->key[st], p->sd[st].control); /* PEANUTS: transform feedback layout (above) */ k->ok |= (uint8_t)(1u << st); }
++    if (!(k->ok >> st & 1)) {
++        if (keys_hash(&p->sd[st], 0, k->key[st])) {
++            nvn_tf_ctl_note(k->key[st], p->sd[st].control);
++            remnant_capture_stage(&p->sd[st], k->key[st]);
++        }
++        k->ok |= (uint8_t)(1u << st);
++    }
+     memcpy(key, k->key[st], 8);
+     return 1;
+ }
+diff --git a/dm/gfx/vk_android/vka_shader.c b/dm/gfx/vk_android/vka_shader.c
+--- a/dm/gfx/vk_android/vka_shader.c
++++ b/dm/gfx/vk_android/vka_shader.c
+@@ -1015,7 +1015,8 @@
+                 VRED("shader %016llx (program stage %u) is not in the shader library", (unsigned long long)key, i);
+             static const char *shd; static int shd_init;
+             if (!shd_init) { shd = getenv("DM_NVN_SHDUMP"); shd_init = 1; if (shd && *shd) mkdir(shd, 0777); }
+-            if (shd && p->sd[i].control) {
++            // Remnant captures the bytes when their key is computed. Replay may see reused code memory.
++            if (shd && p->sd[i].control && !getenv("PN_REMNANT_CAPTURE_STAGES")) {
+                 char path[1024]; FILE *f; uint32_t ncode = 0, nctl = 0;
+                 nvn_ctl_lens(p->sd[i].control, &nctl, &ncode);
+                 if (nctl == 0x48) nctl = 0xd8;
