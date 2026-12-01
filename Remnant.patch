@@ -84,3 +84,35 @@ index 10d3872..53c2029 100644
  | [Digimon Story Time Stranger](010062E01FE0C000/README.md) | `010062E01FE0C000` | 1.2.2 | 20.5.21 | Media.Vision's engine (MVGL archives), CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
  | [Digimon Story Cyber Sleuth: Complete Edition](010014E00DB56000/README.md) | `010014E00DB56000` | 1.0.3 | 6.4.0 | Media.Vision MVGL | OpenGL |
  | [Donkey Kong Bananza](040074A01BF12000/README.md) | `040074A01BF12000` | v458752 (Switch 2) | 20.5.19 (Ounce) | Nintendo EPD (sead / agl / gsys) | NVN2 |
+diff --git a/android/app/src/main/java/dev/nxnative/android/GameActivity.java b/android/app/src/main/java/dev/nxnative/android/GameActivity.java
+--- a/android/app/src/main/java/dev/nxnative/android/GameActivity.java
++++ b/android/app/src/main/java/dev/nxnative/android/GameActivity.java
+@@ -388,21 +388,24 @@
+         if (skipShown || rootView == null) return;
+         if (!stopped && !paused) {
+-            int pct = SkipNotice.percent(Native.skipStatus());
++            String status = Native.skipStatus();
++            int pct = SkipNotice.percent(status);
+-            if (pct > 0) { skipShown = true; skipShow(pct); return; }
++            if (pct > 0) { skipShown = true; skipShow(pct, status); return; }
+         }
+         ui.postDelayed(skipRun, 5000);
+     }
+     private void skipStart() {
+         ui.removeCallbacks(skipRun);
+         warmStart();   // PEANUTS: the "Preparing graphics" notice, started and stopped with this one
+         if (!skipShown) ui.postDelayed(skipRun, 30000);
+     }
+-    private void skipShow(int pct) {
++    private void skipShow(int pct, String st) {
++        String reason = "010010F01418E000".equalsIgnoreCase(titleId()) ? SkipNotice.causes(st) : "";
++        if (!reason.isEmpty()) Native.note("Remnant GPU: skipped=" + pct + "%; causes=" + reason);
+         if (dev.peanuts.smooth.Smooth.hides(this, dev.peanuts.smooth.SmoothItems.SKIP)) { Native.note("skipped work: " + pct + " % of draws; the notice is off (Smooth Experience)"); return; }   // PEANUTS
+         GpuDriver.Info drv = GpuDriver.selected(this, titleId());
+-        String st = Native.skipStatus();
+         Native.note("skipped work: notice shown (" + pct + " % of draws; driver: " + (drv == null ? "system" : drv.label()) + ")");
+         TextView h = new TextView(this);
+         h.setText(SkipNotice.noMesh(st) ? SkipNotice.textNoMesh(pct) : SkipNotice.text(pct, drv == null ? null : drv.label()));
++        if (!reason.isEmpty()) h.append("\n" + reason);
+         h.setTextColor(Color.WHITE);
+         h.setTextSize(13);
