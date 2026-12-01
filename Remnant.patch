@@ -132,3 +132,52 @@ diff --git a/android/app/src/main/java/dev/nxnative/android/Prefs.java b/android
      static void psoAsync(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_pso_async", titleId), on).commit(); }
      /**
       * RAM saver (per game, off by default; from Anka Native, NOTICE.md): DM_MEM_FILEBACK=1 with DM_MEM_FILEBACK_KINDS=shader,texture for the host (shader-code pools are
+diff --git a/android/app/src/main/java/dev/peanuts/build/BuildService.java b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+--- a/android/app/src/main/java/dev/peanuts/build/BuildService.java
++++ b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+@@ -907,5 +907,6 @@
+         if (captureNvn) {
+             int before = RuntimeShaders.capturedNvn(work);
+-            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId)) {
++            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId) {
++                    && RuntimeShaderMap.missingRemnantModules(work, r.titleId, pack) == 0) {
+                 log("runtime NVN shaders: reusing " + before + " captured shader programs"); return pack;
+             }
+@@ -919,3 +919,4 @@
+                 if (accepted == 0) throw new IOException("Earlier NVN captures could not be validated by the shader splitter. " + Prepare.RETRY_SHARE);
++                RuntimeShaderMap.verifyRemnantModules(work, r.titleId, rebuilt);
+                 log("runtime NVN shaders: rebuilt the Peanuts library from " + accepted + " validated shader records");
+                 return rebuilt;
+@@ -934,3 +934,4 @@
+             if (accepted == 0) throw new IOException("Finishing graphics setup captured NVN data, but the shader splitter could not validate any program. " + Prepare.RETRY_SHARE);
++            RuntimeShaderMap.verifyRemnantModules(work, r.titleId, rebuilt);
+             log("runtime NVN shaders: rebuilt the Peanuts library from " + accepted + " validated shader records (" + after + " captured program pairs)");
+             return rebuilt;
+diff --git a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+--- a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
++++ b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+@@ -91,5 +91,24 @@
+         return true;
+     }
+ 
++    static int missingRemnantModules(File work, String titleId, File pack) throws IOException {
++        if (!"010010F01418E000".equalsIgnoreCase(titleId)) return 0;
++        File dir = RuntimeShaders.nvnCaptureDir(work);
++        String[] pairs = dir.list((d, n) -> n.matches("[0-9a-f]{16}\\.ctl")
++                && new File(d, n.substring(0, 16) + ".code").isFile());
++        if (pairs == null) throw new IOException("Cannot read the Remnant shader capture directory.");
++        Set<Long> keys = new HashSet<>();
++        for (String name : pairs) keys.add(Long.parseUnsignedLong(name.substring(0, 16), 16));
++        File lib = new File(pack, "shaders/v-" + dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN + "/dmsh_vk.lib");
++        if (!lib.isFile()) return keys.size();
++        return missingKeys(keys, titleId, lib);
++    }
++
++    static void verifyRemnantModules(File work, String titleId, File pack) throws IOException {
++        int missing = missingRemnantModules(work, titleId, pack);
++        if (missing > 0) throw new IOException("Remnant: " + missing
++                + " captured shader keys still have no module in dmsh_vk.lib after rebuilding. " + Prepare.RETRY_SHARE);
++    }
++
+     static int capturedMapRows(File work, String titleId) throws IOException {
+         File map = new File(new File(new File(work, "capture-profile"), titleId), "shader_map.tsv");
