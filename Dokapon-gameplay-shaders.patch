@@ -9,7 +9,7 @@ diff --git a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java b/an
 +        if (!active(a)) {
 +            String title = a.getIntent().getStringExtra("title_id");
 +            String dump = a.getIntent().getStringExtra("game");
-+            if ("0100DCF01CDDA000".equalsIgnoreCase(title) && dump != null
++            if (("0100DCF01CDDA000".equalsIgnoreCase(title) || "010010F01418E000".equalsIgnoreCase(title)) && dump != null
 +                    && env.stream().noneMatch(entry -> entry.startsWith("DM_NVN_SHDUMP="))) {
 +                try {
 +                    File dir = RuntimeShaders.nvnCaptureDir(Upstream.workOf(new File(dump), title));
