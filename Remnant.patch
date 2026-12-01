@@ -116,3 +116,19 @@ diff --git a/android/app/src/main/java/dev/nxnative/android/GameActivity.java b/
 +        if (!reason.isEmpty()) h.append("\n" + reason);
          h.setTextColor(Color.WHITE);
          h.setTextSize(13);
+diff --git a/android/app/src/main/java/dev/nxnative/android/Prefs.java b/android/app/src/main/java/dev/nxnative/android/Prefs.java
+--- a/android/app/src/main/java/dev/nxnative/android/Prefs.java
++++ b/android/app/src/main/java/dev/nxnative/android/Prefs.java
+@@ -580,7 +580,11 @@
+     static void instancedDraws(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_instance", titleId), on).commit(); }
+     /** Game settings › Background pipelines (DM_VK_PSO_ASYNC): a pipeline the cache doesn't have yet is made on two background threads instead of on the frame,
+      *  so a cold cache gives a short pop-in instead of a freeze (Bananza's heaviest area with an empty cache: worst frame 8.1 s → 3.7 s). On by default */
+-    static boolean psoAsync(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_pso_async", titleId), true); }
++    static boolean psoAsync(Context c, String titleId) {
++        // Remnant streams scene resources while queued pipelines can still skip their draws.
++        boolean backgroundByDefault = !"010010F01418E000".equalsIgnoreCase(titleId);
++        return of(c).getBoolean(gameKey("vk_pso_async", titleId), backgroundByDefault);
++    }
+     static void psoAsync(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_pso_async", titleId), on).commit(); }
+     /**
+      * RAM saver (per game, off by default; from Anka Native, NOTICE.md): DM_MEM_FILEBACK=1 with DM_MEM_FILEBACK_KINDS=shader,texture for the host (shader-code pools are
