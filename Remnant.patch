@@ -87,18 +87,32 @@ index 10d3872..53c2029 100644
 diff --git a/android/app/src/main/java/dev/nxnative/android/GameActivity.java b/android/app/src/main/java/dev/nxnative/android/GameActivity.java
 --- a/android/app/src/main/java/dev/nxnative/android/GameActivity.java
 +++ b/android/app/src/main/java/dev/nxnative/android/GameActivity.java
-@@ -388,6 +388,13 @@
+@@ -388,21 +388,24 @@
          if (skipShown || rootView == null) return;
          if (!stopped && !paused) {
 -            int pct = SkipNotice.percent(Native.skipStatus());
 +            String status = Native.skipStatus();
 +            int pct = SkipNotice.percent(status);
-+            if (pct > 0 && "010010F01418E000".equalsIgnoreCase(titleId())) {
-+                GpuDriver.Info selected = GpuDriver.selected(this, titleId());
-+                Native.note("Remnant GPU: skipped=" + pct + "%; selected="
-+                        + (selected == null ? "system" : selected.label())
-+                        + "; causes=" + SkipNotice.causes(status));
-+            }
-             if (pct > 0) { skipShown = true; skipShow(pct); return; }
+-            if (pct > 0) { skipShown = true; skipShow(pct); return; }
++            if (pct > 0) { skipShown = true; skipShow(pct, status); return; }
          }
          ui.postDelayed(skipRun, 5000);
+     }
+     private void skipStart() {
+         ui.removeCallbacks(skipRun);
+         warmStart();   // PEANUTS: the "Preparing graphics" notice, started and stopped with this one
+         if (!skipShown) ui.postDelayed(skipRun, 30000);
+     }
+-    private void skipShow(int pct) {
++    private void skipShow(int pct, String st) {
++        String reason = "010010F01418E000".equalsIgnoreCase(titleId()) ? SkipNotice.causes(st) : "";
++        if (!reason.isEmpty()) Native.note("Remnant GPU: skipped=" + pct + "%; causes=" + reason);
+         if (dev.peanuts.smooth.Smooth.hides(this, dev.peanuts.smooth.SmoothItems.SKIP)) { Native.note("skipped work: " + pct + " % of draws; the notice is off (Smooth Experience)"); return; }   // PEANUTS
+         GpuDriver.Info drv = GpuDriver.selected(this, titleId());
+-        String st = Native.skipStatus();
+         Native.note("skipped work: notice shown (" + pct + " % of draws; driver: " + (drv == null ? "system" : drv.label()) + ")");
+         TextView h = new TextView(this);
+         h.setText(SkipNotice.noMesh(st) ? SkipNotice.textNoMesh(pct) : SkipNotice.text(pct, drv == null ? null : drv.label()));
++        if (!reason.isEmpty()) h.append("\n" + reason);
+         h.setTextColor(Color.WHITE);
+         h.setTextSize(13);
