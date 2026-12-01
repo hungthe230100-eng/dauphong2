@@ -150,6 +150,7 @@ jobs:
 
       - name: Verify that the previous app detects the published APK
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.name }}
           CODE: ${{ steps.version.outputs.code }}
         run: |
@@ -174,7 +175,7 @@ jobs:
           JAVA
           javac -d "$work" "$src/Json.java" "$src/UpdateCheck.java" "$work/ReleaseCheck.java"
           for attempt in 1 2 3 4 5; do
-            if curl -fsSL --retry 2 "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=30&check=$GITHUB_RUN_ID-$attempt" -o "$work/releases.json" &&
+            if curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=30&check=$GITHUB_RUN_ID-$attempt" -o "$work/releases.json" &&
                java -cp "$work" dev.nxnative.android.ReleaseCheck "$work/releases.json" "$GITHUB_REPOSITORY" "0.1.$((CODE-1))" "$VERSION"; then
               exit 0
             fi
