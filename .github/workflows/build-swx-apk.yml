@@ -52,6 +52,7 @@ jobs:
           git -C peanuts-native apply --check "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
           git -C peanuts-native apply "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
           git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Dokapon-gameplay-shaders.patch"
+          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Remnant.patch"
 
       - name: Restore stable signing key
         env:
