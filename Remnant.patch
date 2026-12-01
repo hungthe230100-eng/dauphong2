@@ -139,7 +139,7 @@ diff --git a/android/app/src/main/java/dev/peanuts/build/BuildService.java b/and
          if (captureNvn) {
              int before = RuntimeShaders.capturedNvn(work);
 -            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId)) {
-+            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId) {
++            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId)
 +                    && RuntimeShaderMap.missingRemnantModules(work, r.titleId, pack) == 0) {
                  log("runtime NVN shaders: reusing " + before + " captured shader programs"); return pack;
              }
