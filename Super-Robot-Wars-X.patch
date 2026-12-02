@@ -60,7 +60,7 @@ index 1a0c77c..4903010 100644
 +            else log("runtime NVN shaders: starting the isolated capture boot");
 +            if (before > 0) {
 +                RuntimeShaders.rerunNvn(work, jobFile);
-+                progress("prepare", IMPORT_END, "Finishing graphics setup");
++                progress("prepare", percent.finish(BuildPercent.CAPTURE, SystemClock.elapsedRealtime()), "Finishing graphics setup");
 +                File rebuilt = stepPrepare(r, dump);
 +                int accepted = RuntimeShaderMap.capturedMapRows(work, r.titleId);
 +                if (accepted == 0) throw new IOException("Earlier NVN captures could not be validated by the shader splitter. " + Prepare.RETRY_SHARE);
@@ -68,11 +68,11 @@ index 1a0c77c..4903010 100644
 +                return rebuilt;
 +            }
 +            boolean got = new RuntimeShaders(this).captureNvn(r.titleId, work, dump, pack,
-+                    (pct, detail) -> progress("prepare", PREPARE_END - 5 + pct * 5 / 100, detail), () -> cancelled);
++                    (pct, detail) -> progress("prepare", percent.at(BuildPercent.CAPTURE, pct / 100.0, SystemClock.elapsedRealtime()), detail), () -> cancelled);
 +            if (cancelled) throw new IOException("Build cancelled.");
 +            if (!got) throw new IOException("Finishing graphics setup did not capture an NVN shader. " + Prepare.RETRY_SHARE);
 +            RuntimeShaders.rerunNvn(work, jobFile);
-+            progress("prepare", IMPORT_END, "Finishing graphics setup");
++            progress("prepare", percent.finish(BuildPercent.CAPTURE, SystemClock.elapsedRealtime()), "Finishing graphics setup");
 +            File rebuilt = stepPrepare(r, dump);
 +            int after = RuntimeShaders.capturedNvn(work);
 +            if (after == 0) throw new IOException("Finishing graphics setup stopped without any NVN shader captures. " + Prepare.RETRY_SHARE);
