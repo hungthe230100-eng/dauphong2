@@ -60,6 +60,8 @@ jobs:
         run: |
           git config user.name "PIKAMON build"
           git config user.email "build@users.noreply.github.com"
+          # Upstream retired both tracking files. Exclude their legacy patch notes.
+          git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
           git add -A
           git commit -m "Apply PIKAMON integration at its original base"
           git merge --no-edit 7fa6ddbf4ac60422320c04c3a48672d3fb11f92c
