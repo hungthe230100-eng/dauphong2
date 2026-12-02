@@ -62,9 +62,13 @@ jobs:
           git config user.email "build@users.noreply.github.com"
           # Upstream retired both tracking files. Exclude their legacy patch notes.
           git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
+          # These three customizations are ported against 0.1.10 below.
+          git restore --source=HEAD --worktree -- android/app/gradle.properties android/app/src/main/java/dev/nxnative/android/Prefs.java android/app/src/main/java/dev/nxnative/android/Updater.java
           git add -A
           git commit -m "Apply PIKAMON integration at its original base"
           git merge --no-edit 7fa6ddbf4ac60422320c04c3a48672d3fb11f92c
+          git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
+          git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
 
       - name: Restore stable signing key
         env:
