@@ -1,0 +1,43 @@
+name: Check PIKAMON upstream integration
+on:
+  push:
+    branches: [upgrade/peanuts-7fa6ddb]
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out this build project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: build-project
+          persist-credentials: false
+
+      - name: Check out pinned Peanuts Native source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: igawa6/peanuts-native
+          ref: 21d8242068b92d51f3ba070b62ce483049c0f91a
+          fetch-depth: 0
+          path: peanuts-native
+          persist-credentials: false
+
+      - name: Apply SWX + FFT + Dokapon profiles and updater
+        run: |
+          tr -d '\r' < "$GITHUB_WORKSPACE/build-project/Super-Robot-Wars-X.patch" > "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
+          git -C peanuts-native apply --check "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
+          git -C peanuts-native apply "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
+          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Dokapon-gameplay-shaders.patch"
+          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Remnant.patch"
+
+      - name: Check three-way merge
+        working-directory: peanuts-native
+        run: |
+          git config user.name CI
+          git config user.email ci@users.noreply.github.com
+          git add -A
+          git commit -m "PIKAMON profiles"
+          git merge --no-edit 7fa6ddbf4ac60422320c04c3a48672d3fb11f92c
