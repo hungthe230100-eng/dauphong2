@@ -38,6 +38,8 @@ jobs:
         run: |
           git config user.name CI
           git config user.email ci@users.noreply.github.com
+          # Upstream retired both tracking files. Exclude their legacy patch notes.
+          git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
           git add -A
           git commit -m "PIKAMON profiles"
           git merge --no-edit 7fa6ddbf4ac60422320c04c3a48672d3fb11f92c
