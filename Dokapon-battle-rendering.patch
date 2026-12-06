@@ -1,0 +1,200 @@
+diff --git a/android/app/src/main/java/dev/nxnative/android/GameActivity.java b/android/app/src/main/java/dev/nxnative/android/GameActivity.java
+--- a/android/app/src/main/java/dev/nxnative/android/GameActivity.java
++++ b/android/app/src/main/java/dev/nxnative/android/GameActivity.java
+@@ -388,21 +388,24 @@
+         if (skipShown || rootView == null) return;
+         if (!stopped && !paused) {
+-            int pct = SkipNotice.percent(Native.skipStatus());
++            String status = Native.skipStatus();
++            int pct = SkipNotice.percent(status);
+-            if (pct > 0) { skipShown = true; skipShow(pct); return; }
++            if (pct > 0) { skipShown = true; skipShow(pct, status); return; }
+         }
+         ui.postDelayed(skipRun, 5000);
+     }
+     private void skipStart() {
+         ui.removeCallbacks(skipRun);
+         warmStart();   // PEANUTS: the "Preparing graphics" notice, started and stopped with this one
+         if (!skipShown) ui.postDelayed(skipRun, 30000);
+     }
+-    private void skipShow(int pct) {
++    private void skipShow(int pct, String st) {
++        String reason = "0100DCF01CDDA000".equalsIgnoreCase(titleId()) ? SkipNotice.causes(st) : "";
++        if (!reason.isEmpty()) Native.note(titleId() + " GPU: skipped=" + pct + "%; causes=" + reason);
+         if (dev.peanuts.smooth.Smooth.hides(this, dev.peanuts.smooth.SmoothItems.SKIP)) { Native.note("skipped work: " + pct + " % of draws; the notice is off (Smooth Experience)"); return; }   // PEANUTS
+         GpuDriver.Info drv = GpuDriver.selected(this, titleId());
+-        String st = Native.skipStatus();
+         Native.note("skipped work: notice shown (" + pct + " % of draws; driver: " + (drv == null ? "system" : drv.label()) + ")");
+         TextView h = new TextView(this);
+         h.setText(SkipNotice.noMesh(st) ? SkipNotice.textNoMesh(pct) : SkipNotice.text(pct, drv == null ? null : drv.label()));
++        if (!reason.isEmpty()) h.append("\n" + reason);
+         h.setTextColor(Color.WHITE);
+         h.setTextSize(13);
+diff --git a/android/app/src/main/java/dev/peanuts/build/BuildService.java b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+--- a/android/app/src/main/java/dev/peanuts/build/BuildService.java
++++ b/android/app/src/main/java/dev/peanuts/build/BuildService.java
+@@ -907,5 +907,6 @@
+         if (captureNvn) {
+             int before = RuntimeShaders.capturedNvn(work);
+-            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId)) {
++            if (before > 0 && RuntimeShaders.nvnCaptureConfigured(work, jobFile) && RuntimeShaderMap.hasAllCapturedKeys(work, r.titleId)
++                    && RuntimeShaderMap.missingGameplayModules(work, r.titleId, pack) == 0) {
+                 log("runtime NVN shaders: reusing " + before + " captured shader programs"); return pack;
+             }
+@@ -919,3 +919,4 @@
+                 if (accepted == 0) throw new IOException("Earlier NVN captures could not be validated by the shader splitter. " + Prepare.RETRY_SHARE);
++                RuntimeShaderMap.verifyGameplayModules(work, r.titleId, rebuilt);
+                 log("runtime NVN shaders: rebuilt the Peanuts library from " + accepted + " validated shader records");
+                 return rebuilt;
+@@ -934,3 +934,4 @@
+             if (accepted == 0) throw new IOException("Finishing graphics setup captured NVN data, but the shader splitter could not validate any program. " + Prepare.RETRY_SHARE);
++            RuntimeShaderMap.verifyGameplayModules(work, r.titleId, rebuilt);
+             log("runtime NVN shaders: rebuilt the Peanuts library from " + accepted + " validated shader records (" + after + " captured program pairs)");
+             return rebuilt;
+diff --git a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+--- a/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
++++ b/android/app/src/main/java/dev/peanuts/build/RuntimeShaderMap.java
+@@ -91,5 +91,24 @@
+         return true;
+     }
+ 
++    static int missingGameplayModules(File work, String titleId, File pack) throws IOException {
++        if (!"0100DCF01CDDA000".equalsIgnoreCase(titleId)) return 0;
++        File dir = RuntimeShaders.nvnCaptureDir(work);
++        String[] pairs = dir.list((d, n) -> n.matches("[0-9a-f]{16}\\.ctl")
++                && new File(d, n.substring(0, 16) + ".code").isFile());
++        if (pairs == null) throw new IOException("Cannot read the gameplay shader capture directory.");
++        Set<Long> keys = new HashSet<>();
++        for (String name : pairs) keys.add(Long.parseUnsignedLong(name.substring(0, 16), 16));
++        File lib = new File(pack, "shaders/v-" + dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN + "/dmsh_vk.lib");
++        if (!lib.isFile()) return keys.size();
++        return missingKeys(keys, titleId, lib);
++    }
++
++    static void verifyGameplayModules(File work, String titleId, File pack) throws IOException {
++        int missing = missingGameplayModules(work, titleId, pack);
++        if (missing > 0) throw new IOException(titleId + ": " + missing
++                + " captured shader keys still have no module in dmsh_vk.lib after rebuilding. " + Prepare.RETRY_SHARE);
++    }
++
+     static int capturedMapRows(File work, String titleId) throws IOException {
+         File map = new File(new File(new File(work, "capture-profile"), titleId), "shader_map.tsv");
+diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
+--- a/dm/gfx/nvn/hle_nvn.c
++++ b/dm/gfx/nvn/hle_nvn.c
+@@ -27,6 +27,7 @@
+ #include <sys/sysctl.h>
+ #endif
+ #include <unistd.h>
++#include <sys/stat.h>
+ #include <sys/mman.h>
+ #include <errno.h>
+ #if PLAT_MAC
+@@ -1080,6 +1081,54 @@
+ }
+ // The Android frame replayer (vka_replay.c): a captured program's stage keys (its shader data is not in the capture)
+ void nvn_prog_keys_set(const prog_t *p, const uint8_t key[6][8], uint8_t ok) { prog_keys_t *k = pk_get(p, 1); memcpy(k->key, key, sizeof k->key); k->ok = ok; }
++// Dokapon may register a stage before a draw packet retains only its key.
++static int dokapon_capture_file(const char *dir, const char *key, const char *ext,
++                                const void *bytes, size_t size) {
++    char dest[4096], tmp[4096];
++    if (snprintf(dest, sizeof dest, "%s/%s.%s", dir, key, ext) >= (int)sizeof dest ||
++        snprintf(tmp, sizeof tmp, "%s.tmp.XXXXXX", dest) >= (int)sizeof tmp) return 0;
++    struct stat st;
++    if (stat(dest, &st) == 0 && st.st_size == (off_t)size) {
++        FILE *old = fopen(dest, "rb");
++        if (old) {
++            unsigned char buf[4096];
++            size_t pos = 0;
++            while (pos < size) {
++                size_t n = size - pos < sizeof buf ? size - pos : sizeof buf;
++                if (fread(buf, 1, n, old) != n || memcmp(buf, (const char *)bytes + pos, n)) break;
++                pos += n;
++            }
++            fclose(old);
++            if (pos == size) return 1;
++        }
++    }
++    int fd = mkstemp(tmp);
++    if (fd < 0) return 0;
++    FILE *file = fdopen(fd, "wb");
++    if (!file) { close(fd); unlink(tmp); return 0; }
++    int complete = fwrite(bytes, 1, size, file) == size;
++    if (fclose(file) != 0) complete = 0;
++    if (complete && rename(tmp, dest) == 0) return 1;
++    unlink(tmp);
++    return 0;
++}
++
++static void dokapon_capture_stage(const NVNshaderData *stage, const uint8_t digest[8]) {
++    const char *dir = getenv("DM_NVN_SHDUMP");
++    if (!dir || !*dir || !getenv("PN_DOKAPON_CAPTURE_STAGES")) return;
++    uint32_t ctl, code;
++    nvn_ctl_lens(stage->control, &ctl, &code);
++    if (ctl == 0x48) ctl = 0xd8;  // Preserve the full control record expected by the splitter.
++    if (!stage->data || !ctl || ctl > 0x880 || !code || code >= (1u << 24)) return;
++    char key[17];
++    for (unsigned j = 0; j < 8; ++j) snprintf(key + 2*j, 3, "%02x", digest[j]);
++    if (!dokapon_capture_file(dir, key, "ctl", stage->control, ctl) ||
++        !dokapon_capture_file(dir, key, "code", (const void *)(uintptr_t)stage->data, code)) {
++        static _Atomic unsigned errors;
++        if (atomic_fetch_add(&errors, 1) < 4) LOG("[nvn] Dokapon shader capture write failed: %s", key);
++    }
++}
++
+ NVN(nvnProgramSetShaders, NVNboolean, NVNprogram *p, int n, const NVNshaderData *sd) {
+     prog_t *o = (prog_t *)p;
+     if (n < 0 || n > 6) { LOG("[RED] ProgramSetShaders stage count %d", n); return 0; }
+@@ -1092,6 +1140,7 @@
+     k->ok = 0;
+     for (int i = 0; i < n; i++) {
+         if (keys_hash(&sd[i], 1, k->key[i])) { k->ok |= (uint8_t)(1u << i); nvn_tf_ctl_note(k->key[i], sd[i].control); /* PEANUTS: transform feedback layout (above) */ }
++        if (dump && (k->ok & (1u << i))) dokapon_capture_stage(&sd[i], k->key[i]);
+         // Diagnostic: trace the loader of selected shader keys (comma-separated hex).
+         if (trace && (k->ok & (1u << i))) {
+             char key[17]; for (int j = 0; j < 8; j++) snprintf(key + j * 2, 3, "%02x", k->key[i][j]);
+diff --git a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java b/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
+--- a/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
++++ b/android/app/src/main/java/dev/peanuts/build/ShaderCapture.java
+@@ -38,6 +38,8 @@
+     }
+ 
+     public static void environment(Activity a, List<String> env) {
++        if ("0100DCF01CDDA000".equalsIgnoreCase(a.getIntent().getStringExtra("title_id")))
++            env.add("PN_DOKAPON_CAPTURE_STAGES=1");
+         if (!active(a)) {
+             String title = a.getIntent().getStringExtra("title_id");
+             String dump = a.getIntent().getStringExtra("game");
+diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
+--- a/dm/gfx/nvn/hle_nvn.c
++++ b/dm/gfx/nvn/hle_nvn.c
+@@ -1073,8 +1073,15 @@
+ int prog_key_ready(const prog_t *p, unsigned st) { if (st >= p->nstage) return 0; prog_keys_t *k = pk_get(p, 0); return k && (k->ok >> st & 1); }
++static void dokapon_capture_stage(const NVNshaderData *stage, const uint8_t digest[8]);
+ int prog_key(const prog_t *p, unsigned st, uint8_t key[8]) {
+     if (st >= p->nstage) return 0;
+     prog_keys_t *k = pk_get(p, 1);
+-    if (!(k->ok >> st & 1)) { if (keys_hash(&p->sd[st], 0, k->key[st])) nvn_tf_ctl_note(k->key[st], p->sd[st].control); /* PEANUTS: transform feedback layout (above) */ k->ok |= (uint8_t)(1u << st); }
++    if (!(k->ok >> st & 1)) {
++        if (keys_hash(&p->sd[st], 0, k->key[st])) {
++            nvn_tf_ctl_note(k->key[st], p->sd[st].control);
++            dokapon_capture_stage(&p->sd[st], k->key[st]);
++        }
++        k->ok |= (uint8_t)(1u << st);
++    }
+     memcpy(key, k->key[st], 8);
+     return 1;
+ }
+diff --git a/dm/gfx/vk_android/vka_shader.c b/dm/gfx/vk_android/vka_shader.c
+--- a/dm/gfx/vk_android/vka_shader.c
++++ b/dm/gfx/vk_android/vka_shader.c
+@@ -1015,7 +1015,8 @@
+                 VRED("shader %016llx (program stage %u) is not in the shader library", (unsigned long long)key, i);
+             static const char *shd; static int shd_init;
+             if (!shd_init) { shd = getenv("DM_NVN_SHDUMP"); shd_init = 1; if (shd && *shd) mkdir(shd, 0777); }
+-            if (shd && p->sd[i].control) {
++            // Dokapon captures the bytes when their key is computed. Replay may see reused code memory.
++            if (shd && p->sd[i].control && !getenv("PN_DOKAPON_CAPTURE_STAGES")) {
+                 char path[1024]; FILE *f; uint32_t ncode = 0, nctl = 0;
+                 nvn_ctl_lens(p->sd[i].control, &nctl, &ncode);
+                 if (nctl == 0x48) nctl = 0xd8;
