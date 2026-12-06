@@ -1,4 +1,4 @@
-name: Build and release Peanuts 0.1.9 SWX + FFT + Dokapon
+name: Build and release Peanuts 0.1.11 SWX + FFT + Dokapon
 
 on:
   push:
@@ -62,11 +62,11 @@ jobs:
           git config user.email "build@users.noreply.github.com"
           # Upstream retired both tracking files. Exclude their legacy patch notes.
           git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
-          # These three customizations are ported against 0.1.10 below.
+          # Apply the PIKAMON catalog and updater after merging upstream.
           git restore --source=HEAD --worktree -- android/app/gradle.properties android/app/src/main/java/dev/nxnative/android/Prefs.java android/app/src/main/java/dev/nxnative/android/Updater.java
           git add -A
           git commit -m "Apply PIKAMON integration at its original base"
-          git merge --no-edit 7fa6ddbf4ac60422320c04c3a48672d3fb11f92c
+          git merge --no-edit 663e598b3c9381410eae6ba66be1afe7dbf587ce
           git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
           git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
 
@@ -108,10 +108,11 @@ jobs:
           sudo apt-get install -y zsh ninja-build
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - name: Restore Peanuts 0.1.9 release prewarm seeds
+      - name: Restore Peanuts 0.1.11 release prewarm seeds
         run: |
           mkdir -p "$RUNNER_TEMP/prewarm-seeds"
-          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.1.9-1/PeanutsNative-0.1.9.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
+          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.1.11-1/PeanutsNative-0.1.11.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
+          echo "48ca2bc9b3f3faa42f789f774a9604ad0f58bfa07232942197d9fb36547acda8  $RUNNER_TEMP/upstream-peanuts.apk" | sha256sum --check
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
@@ -126,7 +127,7 @@ jobs:
                       if len(leaf) == 21 and leaf[:16].isalnum() and leaf.endswith('.seed'):
                           (out / leaf).write_bytes(z.read(name))
                           count += 1
-          print(f'Extracted {count} seeds from the pinned Peanuts 0.1.9 release APK')
+          print(f'Extracted {count} seeds from the pinned Peanuts 0.1.11 release APK')
           if not count:
               raise SystemExit('No assets/profiles/*.seed entries in the official APK')
           PY

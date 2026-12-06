@@ -1,7 +1,7 @@
 name: Check PIKAMON upstream integration
 on:
   push:
-    branches: [upgrade/peanuts-7fa6ddb]
+    branches: [upgrade/peanuts-663e598]
 permissions:
   contents: read
 jobs:
@@ -40,10 +40,10 @@ jobs:
           git config user.email ci@users.noreply.github.com
           # Upstream retired both tracking files. Exclude their legacy patch notes.
           git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
-          # These three customizations are ported against 0.1.10 below.
+          # Apply the PIKAMON catalog and updater after merging upstream.
           git restore --source=HEAD --worktree -- android/app/gradle.properties android/app/src/main/java/dev/nxnative/android/Prefs.java android/app/src/main/java/dev/nxnative/android/Updater.java
           git add -A
           git commit -m "PIKAMON profiles"
-          git merge --no-edit 7fa6ddbf4ac60422320c04c3a48672d3fb11f92c
+          git merge --no-edit 663e598b3c9381410eae6ba66be1afe7dbf587ce
           git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
           git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
