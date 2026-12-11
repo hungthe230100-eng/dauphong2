@@ -1,4 +1,4 @@
-name: Build and release Peanuts 0.1.11 SWX + FFT + Dokapon
+name: Build and release Peanuts 0.2.0 SWX + FFT + Dokapon
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: igawa6/peanuts-native
-          ref: 21d8242068b92d51f3ba070b62ce483049c0f91a
+          ref: 24f42e1b109dde7fd6c86c4fa5b66fec12379739
           fetch-depth: 0
           path: peanuts-native
           persist-credentials: false
@@ -47,28 +47,11 @@ jobs:
           echo "name=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Apply SWX + FFT + Dokapon profiles and updater
-        run: |
-          tr -d '\r' < "$GITHUB_WORKSPACE/build-project/Super-Robot-Wars-X.patch" > "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
-          git -C peanuts-native apply --check "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
-          git -C peanuts-native apply "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
-          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Dokapon-gameplay-shaders.patch"
-          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Dokapon-battle-rendering.patch"
-
-      - name: Integrate pinned upstream with PIKAMON profiles
+      - name: Apply PIKAMON profiles and updater to Peanuts 0.2.0
         working-directory: peanuts-native
         run: |
-          git config user.name "PIKAMON build"
-          git config user.email "build@users.noreply.github.com"
-          # Upstream retired both tracking files. Exclude their legacy patch notes.
-          git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
-          # Apply the PIKAMON catalog and updater after merging upstream.
-          git restore --source=HEAD --worktree -- android/app/gradle.properties android/app/src/main/java/dev/nxnative/android/Prefs.java android/app/src/main/java/dev/nxnative/android/Updater.java
-          git add -A
-          git commit -m "Apply PIKAMON integration at its original base"
-          git merge --no-edit 663e598b3c9381410eae6ba66be1afe7dbf587ce
-          git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
-          git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
+          git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
+          git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
 
       - name: Restore stable signing key
         env:
@@ -100,7 +83,7 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Install Android compile packages
-        run: sdkmanager --install "platforms;android-35" "ndk;28.2.13676358" "cmake;3.22.1"
+        run: sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Install Linux build tools
         run: |
@@ -108,11 +91,11 @@ jobs:
           sudo apt-get install -y zsh ninja-build
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - name: Restore Peanuts 0.1.11 release prewarm seeds
+      - name: Restore Peanuts 0.2.0 release prewarm seeds
         run: |
           mkdir -p "$RUNNER_TEMP/prewarm-seeds"
-          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.1.11-1/PeanutsNative-0.1.11.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
-          echo "48ca2bc9b3f3faa42f789f774a9604ad0f58bfa07232942197d9fb36547acda8  $RUNNER_TEMP/upstream-peanuts.apk" | sha256sum --check
+          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.2.0-1/PeanutsNative-0.2.0.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
+          echo "0d88ad5e852a26c72d2798a5d37b14fc879c9a7003f163b79badbfd724dc8497  $RUNNER_TEMP/upstream-peanuts.apk" | sha256sum --check
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
@@ -127,7 +110,7 @@ jobs:
                       if len(leaf) == 21 and leaf[:16].isalnum() and leaf.endswith('.seed'):
                           (out / leaf).write_bytes(z.read(name))
                           count += 1
-          print(f'Extracted {count} seeds from the pinned Peanuts 0.1.11 release APK')
+          print(f'Extracted {count} seeds from the pinned Peanuts 0.2.0 release APK')
           if not count:
               raise SystemExit('No assets/profiles/*.seed entries in the official APK')
           PY

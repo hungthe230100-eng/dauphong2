@@ -1,7 +1,7 @@
 name: Check PIKAMON upstream integration
 on:
   push:
-    branches: [upgrade/peanuts-663e598]
+    branches: [upgrade/peanuts-24f42e1]
 permissions:
   contents: read
 jobs:
@@ -20,30 +20,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: igawa6/peanuts-native
-          ref: 21d8242068b92d51f3ba070b62ce483049c0f91a
+          ref: 24f42e1b109dde7fd6c86c4fa5b66fec12379739
           fetch-depth: 0
           path: peanuts-native
           persist-credentials: false
 
-      - name: Apply SWX + FFT + Dokapon profiles and updater
-        run: |
-          tr -d '\r' < "$GITHUB_WORKSPACE/build-project/Super-Robot-Wars-X.patch" > "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
-          git -C peanuts-native apply --check "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
-          git -C peanuts-native apply "$RUNNER_TEMP/Super-Robot-Wars-X.lf.patch"
-          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Dokapon-gameplay-shaders.patch"
-          git -C peanuts-native apply "$GITHUB_WORKSPACE/build-project/Dokapon-battle-rendering.patch"
-
-      - name: Check three-way merge
+      - name: Apply PIKAMON profiles and updater to Peanuts 0.2.0
         working-directory: peanuts-native
         run: |
-          git config user.name CI
-          git config user.email ci@users.noreply.github.com
-          # Upstream retired both tracking files. Exclude their legacy patch notes.
-          git restore --source=HEAD --worktree -- peanuts/UPSTREAM-EDITS.md peanuts/upstream-unmarked.txt
-          # Apply the PIKAMON catalog and updater after merging upstream.
-          git restore --source=HEAD --worktree -- android/app/gradle.properties android/app/src/main/java/dev/nxnative/android/Prefs.java android/app/src/main/java/dev/nxnative/android/Updater.java
-          git add -A
-          git commit -m "PIKAMON profiles"
-          git merge --no-edit 663e598b3c9381410eae6ba66be1afe7dbf587ce
-          git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
-          git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.1.10.patch"
+          git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
+          git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
