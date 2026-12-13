@@ -1,7 +1,7 @@
 name: Check PIKAMON upstream integration
 on:
   push:
-    branches: [upgrade/peanuts-24f42e1]
+    branches: [upgrade/peanuts-8d8214e]
 permissions:
   contents: read
 jobs:
@@ -20,12 +20,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: igawa6/peanuts-native
-          ref: 24f42e1b109dde7fd6c86c4fa5b66fec12379739
+          ref: 8d8214e74b6050cc23cee4f8eccc7d1855d674d4
           fetch-depth: 0
           path: peanuts-native
           persist-credentials: false
 
-      - name: Apply PIKAMON profiles and updater to Peanuts 0.2.0
+      - name: Apply PIKAMON profiles and updater to Peanuts 0.2.1
         working-directory: peanuts-native
         run: |
           git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
