@@ -1,4 +1,4 @@
-name: Build and release Peanuts 0.2.1 SWX + FFT + Dokapon
+name: Build and release Peanuts 0.2.1 SWX + SWY + FFT + Dokapon
 
 on:
   push:
@@ -119,7 +119,7 @@ jobs:
         working-directory: peanuts-native
         run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/swx-fft-dokapon-work"
 
-      - name: Build signed Peanuts SWX + FFT + Dokapon APK
+      - name: Build signed Peanuts SWX + SWY + FFT + Dokapon APK
         working-directory: peanuts-native/android/app
         env:
           NX_SIGN_PASS: ${{ secrets.NX_SIGN_PASS }}
@@ -129,6 +129,27 @@ jobs:
           export NX_SIGN_ALIAS="$(keytool -list -keystore "$NX_SIGN_STORE" -storetype PKCS12 -storepass "$NX_SIGN_PASS" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
           test -n "$NX_SIGN_ALIAS" || { echo "No private-key alias found in signing keystore"; exit 1; }
           ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
+
+      - name: Verify Super Robot Wars Y in signed APK
+        working-directory: peanuts-native
+        run: |
+          python - <<'PY'
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          title = "010063301BD50000"
+          folder = Path("dm/games") / title
+          with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
+              if not apk.read(f"assets/profiles/{title}.profile.bin"):
+                  raise SystemExit("Empty SWY runtime profile")
+              with ZipFile(BytesIO(apk.read("assets/pack/tools.zip"))) as tools:
+                  for name in ("game.tsv", "shader_map.tsv", "shader_pairs.tsv", "shader_facts.tsv"):
+                      path = folder / name
+                      if tools.read(path.as_posix()) != path.read_bytes():
+                          raise SystemExit(f"SWY profile mismatch in {path}")
+          print("Verified SWY runtime profile and bundled shader tables")
+          PY
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
