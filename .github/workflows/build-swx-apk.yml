@@ -1,4 +1,4 @@
-name: Build and release Peanuts 0.2.1 SWX + SWY + FFT + Dokapon
+name: Build and release Peanuts 0.2.1 SWX + SWY + FFT + Dokapon + FFX/X-2
 
 on:
   push:
@@ -119,7 +119,7 @@ jobs:
         working-directory: peanuts-native
         run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/swx-fft-dokapon-work"
 
-      - name: Build signed Peanuts SWX + SWY + FFT + Dokapon APK
+      - name: Build signed Peanuts SWX + SWY + FFT + Dokapon + FFX/X-2 APK
         working-directory: peanuts-native/android/app
         env:
           NX_SIGN_PASS: ${{ secrets.NX_SIGN_PASS }}
@@ -132,7 +132,7 @@ jobs:
           sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
           ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
 
-      - name: Verify Super Robot Wars Y in signed APK
+      - name: Verify SWY and FFX/X-2 in signed APK
         working-directory: peanuts-native
         run: |
           python - <<'PY'
@@ -140,17 +140,21 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
 
-          title = "010063301BD50000"
-          folder = Path("dm/games") / title
           with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
-              if not apk.read(f"assets/profiles/{title}.profile.bin"):
-                  raise SystemExit("Empty SWY runtime profile")
               with ZipFile(BytesIO(apk.read("assets/pack/tools.zip"))) as tools:
-                  for name in ("game.tsv", "shader_map.tsv", "shader_pairs.tsv", "shader_facts.tsv"):
-                      path = folder / name
-                      if tools.read(path.as_posix()) != path.read_bytes():
-                          raise SystemExit(f"SWY profile mismatch in {path}")
-          print("Verified SWY runtime profile and bundled shader tables")
+                  for title in ("010063301BD50000", "0100BC300CB48000"):
+                      folder = Path("dm/games") / title
+                      if not apk.read(f"assets/profiles/{title}.profile.bin"):
+                          raise SystemExit(f"Empty runtime profile for {title}")
+                      for name in ("game.tsv", "shader_map.tsv", "shader_pairs.tsv", "shader_facts.tsv"):
+                          path = folder / name
+                          if tools.read(path.as_posix()) != path.read_bytes():
+                              raise SystemExit(f"Profile mismatch in {path}")
+                      print(f"Verified {title} runtime profile and shader tables")
+                  for reader in ("vbf.py", "ssr_vbf.py"):
+                      if not tools.read("dm/gfx/tools/" + reader):
+                          raise SystemExit(f"Missing VBF reader {reader}")
+                  print("Verified FFX VBF readers")
           PY
 
       - name: Upload APK artifact
