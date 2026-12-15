@@ -128,6 +128,8 @@ jobs:
           test -n "$NX_SIGN_PASS" || { echo "Add NX_SIGN_PASS to repository Actions secrets"; exit 1; }
           export NX_SIGN_ALIAS="$(keytool -list -keystore "$NX_SIGN_STORE" -storetype PKCS12 -storepass "$NX_SIGN_PASS" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
           test -n "$NX_SIGN_ALIAS" || { echo "No private-key alias found in signing keystore"; exit 1; }
+          # Use Google's Maven Central mirror first to avoid throttling on shared runners.
+          sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
           ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
 
       - name: Verify Super Robot Wars Y in signed APK
