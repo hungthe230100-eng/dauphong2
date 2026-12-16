@@ -60,6 +60,9 @@ jobs:
           git apply "$GITHUB_WORKSPACE/build-project/Detention.patch"
           sed -i '/^nxGames=/s/$/,0100730007A9C000/' android/app/gradle.properties
           echo 0100730007A9C000 >> peanuts/release-titles.txt
+          git apply "$GITHUB_WORKSPACE/build-project/Yakuza-Kiwami.patch"
+          sed -i '/^nxGames=/s/$/,0100C9801FEE6000/' android/app/gradle.properties
+          echo 0100C9801FEE6000 >> peanuts/release-titles.txt
 
       - name: Restore stable signing key
         env:
@@ -150,7 +153,7 @@ jobs:
 
           with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
               with ZipFile(BytesIO(apk.read("assets/pack/tools.zip"))) as tools:
-                  for title in ("010063301BD50000", "0100BC300CB48000", "0100254027E50000", "0100730007A9C000"):
+                  for title in ("010063301BD50000", "0100BC300CB48000", "0100254027E50000", "0100730007A9C000", "0100C9801FEE6000"):
                       folder = Path("dm/games") / title
                       if not apk.read(f"assets/profiles/{title}.profile.bin"):
                           raise SystemExit(f"Empty runtime profile for {title}")
@@ -163,6 +166,9 @@ jobs:
                       if tools.read(path) != Path(path).read_bytes():
                           raise SystemExit(f"Detention build input mismatch in {path}")
                   print("Verified Detention 1.0.5 shader file list and Unity reader")
+                  for path in ("dm/games/0100C9801FEE6000/shader_files.tsv", "dm/gfx/tools/ssr_kiwami.py", "dm/gfx/tools/shader_readers.py"):
+                      if tools.read(path) != Path(path).read_bytes():
+                          raise SystemExit(f"Yakuza build input mismatch in {path}")
                   village = Path("dm/games/0100254027E50000/shader_files.tsv")
                   if tools.read(village.as_posix()) != village.read_bytes() or not tools.read("dm/gfx/tools/ssr_nmpl.py"):
                       raise SystemExit("Missing Village shader file list or Nmpl reader")

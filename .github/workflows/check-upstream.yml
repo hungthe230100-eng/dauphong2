@@ -38,3 +38,6 @@ jobs:
           git apply "$GITHUB_WORKSPACE/build-project/Detention.patch"
           sed -i '/^nxGames=/s/$/,0100730007A9C000/' android/app/gradle.properties
           echo 0100730007A9C000 >> peanuts/release-titles.txt
+          git apply "$GITHUB_WORKSPACE/build-project/Yakuza-Kiwami.patch"
+          sed -i '/^nxGames=/s/$/,0100C9801FEE6000/' android/app/gradle.properties
+          echo 0100C9801FEE6000 >> peanuts/release-titles.txt
