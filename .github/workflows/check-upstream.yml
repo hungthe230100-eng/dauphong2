@@ -30,3 +30,8 @@ jobs:
         run: |
           git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
           git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
+          # Import only the 1.3.1 game data from the upstream profile commit.
+          git restore --source=71ec3e8cebeb3cbca9f9b466d396ff8e8b8d84c2 --worktree -- dm/games/0100254027E50000
+          sed -i '/^nxGames=/s/$/,0100254027E50000/' android/app/gradle.properties
+          echo 0100254027E50000 >> peanuts/release-titles.txt
+          grep -q '^nxGames=.*0100254027E50000$' android/app/gradle.properties

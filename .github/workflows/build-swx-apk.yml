@@ -52,6 +52,11 @@ jobs:
         run: |
           git apply --check "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
           git apply "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.0.patch"
+          # Import only the 1.3.1 game data from the upstream profile commit.
+          git restore --source=71ec3e8cebeb3cbca9f9b466d396ff8e8b8d84c2 --worktree -- dm/games/0100254027E50000
+          sed -i '/^nxGames=/s/$/,0100254027E50000/' android/app/gradle.properties
+          echo 0100254027E50000 >> peanuts/release-titles.txt
+          grep -q '^nxGames=.*0100254027E50000$' android/app/gradle.properties
 
       - name: Restore stable signing key
         env:
@@ -132,7 +137,7 @@ jobs:
           sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
           ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
 
-      - name: Verify SWY and FFX/X-2 in signed APK
+      - name: Verify SWY, FFX/X-2 and Village in the Shade in signed APK
         working-directory: peanuts-native
         run: |
           python - <<'PY'
@@ -142,7 +147,7 @@ jobs:
 
           with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
               with ZipFile(BytesIO(apk.read("assets/pack/tools.zip"))) as tools:
-                  for title in ("010063301BD50000", "0100BC300CB48000"):
+                  for title in ("010063301BD50000", "0100BC300CB48000", "0100254027E50000"):
                       folder = Path("dm/games") / title
                       if not apk.read(f"assets/profiles/{title}.profile.bin"):
                           raise SystemExit(f"Empty runtime profile for {title}")
@@ -151,6 +156,10 @@ jobs:
                           if tools.read(path.as_posix()) != path.read_bytes():
                               raise SystemExit(f"Profile mismatch in {path}")
                       print(f"Verified {title} runtime profile and shader tables")
+                  village = Path("dm/games/0100254027E50000/shader_files.tsv")
+                  if tools.read(village.as_posix()) != village.read_bytes() or not tools.read("dm/gfx/tools/ssr_nmpl.py"):
+                      raise SystemExit("Missing Village shader file list or Nmpl reader")
+                  print("Verified Village in the Shade shader files and Nmpl reader")
                   for reader in ("vbf.py", "ssr_vbf.py"):
                       if not tools.read("dm/gfx/tools/" + reader):
                           raise SystemExit(f"Missing VBF reader {reader}")
