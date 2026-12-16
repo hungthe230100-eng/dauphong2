@@ -35,3 +35,6 @@ jobs:
           sed -i '/^nxGames=/s/$/,0100254027E50000/' android/app/gradle.properties
           echo 0100254027E50000 >> peanuts/release-titles.txt
           grep -q '^nxGames=.*0100254027E50000$' android/app/gradle.properties
+          git apply "$GITHUB_WORKSPACE/build-project/Detention.patch"
+          sed -i '/^nxGames=/s/$/,0100730007A9C000/' android/app/gradle.properties
+          echo 0100730007A9C000 >> peanuts/release-titles.txt

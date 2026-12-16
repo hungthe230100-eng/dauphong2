@@ -57,6 +57,9 @@ jobs:
           sed -i '/^nxGames=/s/$/,0100254027E50000/' android/app/gradle.properties
           echo 0100254027E50000 >> peanuts/release-titles.txt
           grep -q '^nxGames=.*0100254027E50000$' android/app/gradle.properties
+          git apply "$GITHUB_WORKSPACE/build-project/Detention.patch"
+          sed -i '/^nxGames=/s/$/,0100730007A9C000/' android/app/gradle.properties
+          echo 0100730007A9C000 >> peanuts/release-titles.txt
 
       - name: Restore stable signing key
         env:
@@ -137,7 +140,7 @@ jobs:
           sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
           ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
 
-      - name: Verify SWY, FFX/X-2 and Village in the Shade in signed APK
+      - name: Verify game profiles and shader readers in signed APK
         working-directory: peanuts-native
         run: |
           python - <<'PY'
@@ -147,7 +150,7 @@ jobs:
 
           with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
               with ZipFile(BytesIO(apk.read("assets/pack/tools.zip"))) as tools:
-                  for title in ("010063301BD50000", "0100BC300CB48000", "0100254027E50000"):
+                  for title in ("010063301BD50000", "0100BC300CB48000", "0100254027E50000", "0100730007A9C000"):
                       folder = Path("dm/games") / title
                       if not apk.read(f"assets/profiles/{title}.profile.bin"):
                           raise SystemExit(f"Empty runtime profile for {title}")
@@ -156,6 +159,10 @@ jobs:
                           if tools.read(path.as_posix()) != path.read_bytes():
                               raise SystemExit(f"Profile mismatch in {path}")
                       print(f"Verified {title} runtime profile and shader tables")
+                  for path in ("dm/games/0100730007A9C000/shader_files.tsv", "dm/gfx/tools/unityfs.py"):
+                      if tools.read(path) != Path(path).read_bytes():
+                          raise SystemExit(f"Detention build input mismatch in {path}")
+                  print("Verified Detention 1.0.5 shader file list and Unity reader")
                   village = Path("dm/games/0100254027E50000/shader_files.tsv")
                   if tools.read(village.as_posix()) != village.read_bytes() or not tools.read("dm/gfx/tools/ssr_nmpl.py"):
                       raise SystemExit("Missing Village shader file list or Nmpl reader")
