@@ -116,6 +116,26 @@ jobs:
           sudo apt-get install -y zsh ninja-build
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
+      - name: Check out pinned Recompia Android sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Dittobyte/Recompia
+          ref: 55440af11c70f87a386c4150634218dcf4ff1e67
+          path: recompia
+          sparse-checkout: game-build/android
+          persist-credentials: false
+      - name: Prepare embedded runtime and build tools
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          git apply "$GITHUB_WORKSPACE/build-project/Pokopia-profile.patch"
+          curl -fsSL --retry 3 https://github.com/Dittobyte/Recompia/releases/download/v0.25.6/Recompia-0.25.6-android-arm64.apk -o ../pkp.apk
+          echo "a3d751eedc5066e093442a11caed4b0718ae7d4d5a95464ef95caf9fa72e4494  ../pkp.apk" | sha256sum -c
+          curl -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz -o ../sdl.tgz
+          echo "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3  ../sdl.tgz" | sha256sum -c
+          tar -xzf ../sdl.tgz -C ..
+          python ../build-project/embed_pokopia.py ../SDL3-3.4.18 ../pkp.apk
+
       - name: Restore Peanuts 0.2.2.1 release prewarm seeds
         run: |
           mkdir -p "$RUNNER_TEMP/prewarm-seeds"
@@ -166,6 +186,10 @@ jobs:
           from zipfile import ZipFile
 
           with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
+              for name in ('lib/arm64-v8a/libpkp_rt.so','lib/arm64-v8a/libSDL3.so','lib/arm64-v8a/libpython_exec.so','lib/arm64-v8a/libllvm_exec.so','lib/arm64-v8a/libspirv_harness.so','lib/arm64-v8a/libnxhost.so','assets/shaders/build_shaders.py','assets/dump_hashes.json'):
+                  if apk.getinfo(name).file_size == 0:
+                      raise SystemExit(f'Empty embedded component {name}')
+              print("Verified embedded Pokopia, shader tools and original host")
               for title in Path('peanuts/release-titles.txt').read_text().split():
                   if not apk.read(f'assets/profiles/{title}.profile.bin'):
                       raise SystemExit(f'Missing profile {title}')
@@ -200,6 +224,18 @@ jobs:
                   print("Verified FFX VBF readers")
           PY
 
+      - name: Validate signed app identity and Pokopia components
+        working-directory: peanuts-native/android/app
+        run: |
+          set -euo pipefail
+          apk=out/peanuts-native-${{ steps.version.outputs.name }}.apk
+          test "$(apkanalyzer manifest application-id "$apk")" = dev.nxnative.android.swx
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
+          grep -F 'org.recompia.pkp.ui.MainActivity' "$RUNNER_TEMP/manifest.xml"
+          grep -F 'org.recompia.pkp.build.BuildService' "$RUNNER_TEMP/manifest.xml"
+          grep -F 'org.recompia.pkp.GameActivity' "$RUNNER_TEMP/manifest.xml"
+          sha256sum "$apk"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -216,7 +252,7 @@ jobs:
         run: |
           TAG="v${VERSION}"
           APK="peanuts-native/android/app/out/peanuts-native-${VERSION}.apk"
-          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "PIKAMON ${VERSION}" --generate-notes
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "PIKAMON ${VERSION}" --notes "Tích hợp Pokopia 3.0.0 (thử nghiệm) và Recompia 0.25.6 trong PIKAMON. Chọn riêng tệp .nup để kiểm tra và giải nén. Chưa xác minh vào game trên điện thoại thật. Nguồn Recompia GPL-3.0: https://github.com/Dittobyte/Recompia/tree/55440af11c70f87a386c4150634218dcf4ff1e67"
 
       - name: Verify that the previous app detects the published APK
         env:
