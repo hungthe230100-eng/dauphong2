@@ -1,0 +1,168 @@
+name: Pokopia embedded test
+on:
+  push:
+    branches: [games/pokopia-300]
+permissions:
+  contents: read
+concurrency:
+  group: embedded-pokopia
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out this build project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: build-project
+          persist-credentials: false
+
+      - name: Check out pinned Peanuts Native source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: igawa6/peanuts-native
+          ref: b208b0cc8ca47ddb38acfe956aa6e7a6a07847d2
+          fetch-depth: 0
+          path: peanuts-native
+          persist-credentials: false
+
+      - name: Apply PIKAMON profiles and updater to Peanuts 0.2.2.1
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          patches="$GITHUB_WORKSPACE/build-project"
+          git apply --exclude=dm/gfx/nvn/hle_nvn.c --exclude=scripts/pack_android.py "$patches/PIKAMON-0.2.0.patch"
+          git apply --exclude=dm/gfx/tools/unityfs.py "$patches/Detention.patch"
+          git apply --exclude=dm/gfx/tools/shader_readers.py "$patches/Yakuza-Kiwami.patch"
+          git apply "$patches/PIKAMON-0.2.2.1.patch"
+          git apply "$patches/SRW30.patch"
+          xz -dc "$patches/DQM.patch.xz" | git apply -
+          for title in 01001E9023920000 0100210019428000 0100254027E50000 01003B7023A12000 01004B10157F2000 01004BD017080000 01005E9023A14000 01006C5012DCE000 010075001CDAA000 010090C022978004 0100A0902789A000 0100AA400A238000 0100B0500FE4E000 0100B1A00D8CE000 0100BB8017F24000 0100BD400DC52000 0100CF401A98E000 0100D0E00E51E001 0100D0E00E51E002 0100E8B028B54000 0100ECB027316000 0100F3400332C000 0100730007A9C000 0100C9801FEE6000 010022201229A000 01000F1021FB0000; do
+            test -s "dm/games/$title/game.tsv"
+            sed -i "/^nxGames=/s/$/,$title/" android/app/gradle.properties
+            echo "$title" >> peanuts/release-titles.txt
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'dm/peanuts/profile')
+          import gen_runtime_profile as gen
+          titles = Path('peanuts/release-titles.txt').read_text().split()
+          games = next(row for row in Path('android/app/gradle.properties').read_text().splitlines() if row.startswith('nxGames='))
+          assert len(titles) == len(set(titles)) == 228
+          assert set(titles) == set(games.split('=',1)[1].split(','))
+          assert '010010F01418E000' not in titles
+          for title in titles:
+              assert gen.build_profile_bytes(gen.gamepy.load(title)), title
+          print('Verified 228 runtime profiles')
+          PY
+
+      - name: Install PIKAMON launcher artwork
+        run: install -D build-project/pikamon_launcher.webp peanuts-native/android/app/src/main/res/drawable-nodpi/pikamon_launcher.webp
+      - name: Set up Java
+        run: java --version
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install fontTools for the bundled button glyph font
+        run: python -m pip install fonttools
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install Android compile packages
+        run: sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+
+      - name: Check out pinned Recompia Android sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Dittobyte/Recompia
+          ref: 55440af11c70f87a386c4150634218dcf4ff1e67
+          path: recompia
+          sparse-checkout: game-build/android
+          persist-credentials: false
+      - name: Prepare embedded runtime and build tools
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          git apply "$GITHUB_WORKSPACE/build-project/Pokopia-profile.patch"
+          curl -fsSL --retry 3 https://github.com/Dittobyte/Recompia/releases/download/v0.25.6/Recompia-0.25.6-android-arm64.apk -o ../pkp.apk
+          echo "a3d751eedc5066e093442a11caed4b0718ae7d4d5a95464ef95caf9fa72e4494  ../pkp.apk" | sha256sum -c
+          curl -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz -o ../sdl.tgz
+          echo "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3  ../sdl.tgz" | sha256sum -c
+          tar -xzf ../sdl.tgz -C ..
+          python ../build-project/embed_pokopia.py ../SDL3-3.4.18 ../pkp.apk
+          cd android/app
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
+          ./gradlew -PnxApp=peanuts -PnxAppId=pkptest :pokopia:compileDebugKotlin --console=plain
+      - name: Restore Peanuts 0.2.2.1 release prewarm seeds
+        run: |
+          mkdir -p "$RUNNER_TEMP/prewarm-seeds"
+          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.2.2.1-1/PeanutsNative-0.2.2.1.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
+          echo "5ec4a38b2d1317318d00667762d9d70888897072b5a1ef4da35ae5714b8e0de5  $RUNNER_TEMP/upstream-peanuts.apk" | sha256sum --check
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apk = Path(__import__('os').environ['RUNNER_TEMP']) / 'upstream-peanuts.apk'
+          out = Path(__import__('os').environ['RUNNER_TEMP']) / 'prewarm-seeds'
+          count = 0
+          with ZipFile(apk) as z:
+              for name in z.namelist():
+                  if name.startswith('assets/profiles/') and name.endswith('.seed'):
+                      leaf = name.rsplit('/', 1)[-1]
+                      if len(leaf) == 21 and leaf[:16].isalnum() and leaf.endswith('.seed'):
+                          (out / leaf).write_bytes(z.read(name))
+                          count += 1
+          print(f'Extracted {count} seeds from the pinned Peanuts 0.2.2.1 release APK')
+          if not count:
+              raise SystemExit('No assets/profiles/*.seed entries in the official APK')
+          PY
+          echo "PN_PREWARM_SEEDS=$RUNNER_TEMP/prewarm-seeds" >> "$GITHUB_ENV"
+      - name: Build the on-device packer
+        working-directory: peanuts-native
+        run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/swx-fft-dokapon-work"
+
+
+      - name: Build isolated APK with temporary test signing
+        working-directory: peanuts-native/android/app
+        run: |
+          ./gradlew -PnxApp=peanuts -PnxAppId=pkptest -PnxVersion=0.1.58-test -PnxLabel="PIKAMON Pokopia Test" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk --console=plain
+          apk=out/nxnative-android-peanuts.apk
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/entries"
+          for lib in libpkp_rt libSDL3 libpython_exec libspirv_harness libllvm_exec; do
+            grep -Fx "lib/arm64-v8a/$lib.so" "$RUNNER_TEMP/entries"
+          done
+          grep 'lib/arm64-v8a/libnxhost' "$RUNNER_TEMP/entries" | head
+          grep -Fx assets/shaders/build_shaders.py "$RUNNER_TEMP/entries"
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
+          grep -F 'org.recompia.pkp.ui.MainActivity' "$RUNNER_TEMP/manifest.xml"
+          grep -F 'org.recompia.pkp.build.BuildService' "$RUNNER_TEMP/manifest.xml"
+          grep -F 'dev.nxnative.android.pkptest' "$RUNNER_TEMP/manifest.xml"
+          cp "$apk" "$GITHUB_WORKSPACE/PIKAMON-Pokopia-test.apk"
+      - name: Keep test artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PIKAMON-Pokopia-test
+          path: PIKAMON-Pokopia-test.apk
+          if-no-files-found: error
+          retention-days: 7
