@@ -62,34 +62,41 @@ index 9b8b6c33..6b0ca4bf 100644
                  fill(k, single && members.size() < 2);
                  for (int m = 1; m < members.size(); m++) {
 diff --git a/android/app/src/main/java/dev/nxnative/android/Nup.java b/android/app/src/main/java/dev/nxnative/android/Nup.java
-index 6752648c..a8fb6f94 100644
+index 6752648c..ca26afc6 100644
 --- a/android/app/src/main/java/dev/nxnative/android/Nup.java
 +++ b/android/app/src/main/java/dev/nxnative/android/Nup.java
-@@ -561,11 +561,17 @@ final class Nup {
+@@ -561,11 +561,15 @@ final class Nup {
       * big part, is not kept. A frame with a window above STREAM_WINDOW falls back to read.
       */
      void hashTo(Node f, MessageDigest h) throws IOException {
-+        copyVerified(f,h::update,false);
++        copyVerified(f,h::update,null);
 +    }
 +
-+    void copyVerified(Node f, Zstd.Sink target, boolean limited) throws IOException {
-+        if (limited && f.codec!=0 && f.extentSize>Math.min(64L<<20,Runtime.getRuntime().maxMemory()/5))
-+            throw new IOException("Compressed extent too large: "+f.name);
++    void copyVerified(Node f, Zstd.Sink target, FileChannel history) throws IOException {
          if (f.dir) throw new IOException(f.name + " is a directory");
          if (f.size == 0) return;
          MessageDigest own = sha256();
          long[] n = {0};
 -        Zstd.Sink sink = (b, off, len) -> { own.update(b, off, len); h.update(b, off, len); n[0] += len; };
-+        Zstd.Sink sink = (b, off, len) -> { own.update(b, off, len); target.accept(b, off, len); n[0] += len; };
++        Zstd.Sink sink = (b, off, len) -> { if (len > f.size - n[0]) throw new IOException("NUP output exceeds size"); own.update(b, off, len); target.accept(b, off, len); n[0] += len; };
          try (Source r = source(file)) {
              if (f.codec == 0) {
                  if (f.extentSize != f.size) throw new IOException(f.name + ": a raw extent of another size than the file");
-@@ -583,7 +589,9 @@ final class Nup {
+@@ -575,6 +579,9 @@ final class Nup {
+                     r.read(f.extentOffset + at, buf, 0, k);
+                     sink.accept(buf, 0, k);
+                 }
++            } else if (history != null) {
++                Zstd.stream(r::read, f.extentOffset, f.extentSize, f.size, history, sink);
++                if (n[0] != f.size) throw new IOException("NUP size mismatch");
+             } else {
+                 if (f.extentSize > Integer.MAX_VALUE - 16) throw new IOException(f.name + " is too large to read into memory");
+                 byte[] z = new byte[(int) f.extentSize];
+@@ -583,7 +590,8 @@ final class Nup {
                      Zstd.decodeTo(z, 0, z.length, STREAM_WINDOW, sink);
                  } catch (IOException e) {
                      if (n[0] != 0 || e.getMessage() == null || !e.getMessage().contains(Zstd.WINDOW_TOO_LARGE)) throw e;
 -                    h.update(read(f, -1));   // nothing was given out yet: the whole-file way (the SHA-256 is checked in it)
-+                    if (limited) throw e;
 +                    byte[] all=read(f,-1);
 +                    target.accept(all,0,all.length);   // nothing was given out yet: the whole-file way (the SHA-256 is checked in it)
                      return;
@@ -97,10 +104,10 @@ index 6752648c..a8fb6f94 100644
                  if (n[0] != f.size) throw new IOException(f.name + ": decompressed to " + n[0] + " bytes, the TOC says " + f.size);
 diff --git a/android/app/src/main/java/dev/nxnative/android/PokopiaDump.java b/android/app/src/main/java/dev/nxnative/android/PokopiaDump.java
 new file mode 100644
-index 00000000..c48f8b6b
+index 00000000..e2938ad7
 --- /dev/null
 +++ b/android/app/src/main/java/dev/nxnative/android/PokopiaDump.java
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,96 @@
 +package dev.nxnative.android;
 +
 +import java.io.*;
@@ -176,12 +183,13 @@ index 00000000..c48f8b6b
 +                if (!path.startsWith(tmp)) throw new IOException("Invalid path");
 +                Files.createDirectories(path.getParent());
 +                if (!path.getParent().toRealPath().startsWith(tmp.toRealPath())) throw new IOException("Invalid directory");
-+                try (OutputStream out=new BufferedOutputStream(Files.newOutputStream(path,StandardOpenOption.CREATE_NEW),262144)) {
++                try (java.nio.channels.FileChannel history=java.nio.channels.FileChannel.open(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.READ,StandardOpenOption.WRITE)) {
++                    OutputStream out=java.nio.channels.Channels.newOutputStream(history);
 +                    created.add(path);
 +                    n.copyVerified(e.getValue(),(b,o,l)->{
 +                        out.write(b,o,l);
 +                        progress.update(done[0]+=l,total);
-+                    },true);
++                    },history);
 +                }
 +            }
 +            if (done[0]!=total) throw new IOException("Incomplete export");
@@ -267,3 +275,96 @@ index 00000000..6f185626
 +        },"pikamon-pokopia").start();
 +    }
 +}
+diff --git a/android/app/src/main/java/dev/nxnative/android/Zstd.java b/android/app/src/main/java/dev/nxnative/android/Zstd.java
+index 43afaf16..5483e46a 100644
+--- a/android/app/src/main/java/dev/nxnative/android/Zstd.java
++++ b/android/app/src/main/java/dev/nxnative/android/Zstd.java
+@@ -266,9 +266,46 @@ final class Zstd {
+ 
+     // ---- A frame ----
+ 
++    interface Reader { void read(long at, byte[] buf, int off, int len) throws IOException; }
++
++    // A NUP extent holds one Zstd frame. Keep entropy state between blocks.
++    static void stream(Reader input, long at, long length, long expected,
++                       java.nio.channels.FileChannel history, Sink sink) throws IOException {
++        if (length < 6 || at < 0 || length > Long.MAX_VALUE-at) throw bad("invalid extent");
++        byte[] buf = new byte[BLOCK_MAX + 3];
++        int header = (int)Math.min(18L, length);
++        input.read(at,buf,0,header);
++        Frame f = new Frame(buf,0,header);
++        if (f.fcs != -1 && f.fcs != expected) throw bad("wrong content size");
++        f.input = input;
++        f.limit = at + length;
++        f.cursor = at + f.pos;
++        f.history = history;
++        f.window = Math.min(f.window, 4L << 20);
++        if (f.runTo(sink) != expected) throw bad("wrong output length");
++    }
++
+     private static final class Frame {
++        Reader input;
++        long cursor, limit;
++        java.nio.channels.FileChannel history;
++
++        void loadBlock() throws IOException {
++            if (limit-cursor < 3) throw bad("truncated block header");
++            input.read(cursor,src,0,3);
++            int h = (src[0]&255) | (src[1]&255)<<8 | (src[2]&255)<<16;
++            int size = h >>> 3;
++            int bytes = ((h>>1)&3)==1 ? 1 : size;
++            if (size > BLOCK_MAX || bytes > limit-cursor-3) throw bad("invalid block size");
++            input.read(cursor+3,src,3,bytes);
++            cursor += bytes+3;
++            pos=0;
++            end=bytes+3;
++            // The NUP SHA-256 is checked over the entire decoded file.
++            if ((h&1)!=0 && limit-cursor!=(checksum ? 4 : 0)) throw bad("invalid frame length");
++        }
+         final byte[] src;
+-        final int end;
++        int end;
+         int pos;
+         final long fcs;
+         final boolean checksum;
+@@ -314,7 +351,7 @@ final class Zstd {
+         /** The same loop as run, for a sink: the buffer is window + 2 blocks, filled, then all but the last window bytes go out and the window slides to the front */
+         long runTo(Sink s) throws IOException {
+             sink = s;
+-            long cap = Math.min(window, fcs >= 0 ? fcs : window) + 2L * BLOCK_MAX;
++            long cap = Math.min(window, fcs >= 0 ? fcs : window) + (input == null ? 2L * BLOCK_MAX : 2L << 20);
+             if (cap > Integer.MAX_VALUE - 16) throw bad(WINDOW_TOO_LARGE);
+             out = new byte[(int) cap];
+             body(-1);
+@@ -335,6 +372,7 @@ final class Zstd {
+ 
+         private byte[] body(long max) throws IOException {
+             while (true) {
++                if (input != null) loadBlock();
+                 if (pos + 3 > end) throw bad("block header past the end");
+                 int h = (src[pos] & 0xff) | (src[pos + 1] & 0xff) << 8 | (src[pos + 2] & 0xff) << 16;
+                 pos += 3;
+@@ -527,7 +565,22 @@ final class Zstd {
+                 System.arraycopy(lit, lp, out, op, llen);
+                 op += llen;
+                 lp += llen;
+-                if (off <= 0 || off > op) throw bad("match offset " + off + " before the start");
++                if (off <= 0 || off > op + done) throw bad("match offset " + off + " before the start");
++                if (off > op) {
++                    if (history == null) throw bad("match beyond window");
++                    // Older bytes have already been written. Positional reads leave the output cursor unchanged.
++                    int count = (int)Math.min(off - op, (long)mlen);
++                    long at = done + op - off;
++                    java.nio.ByteBuffer dst = java.nio.ByteBuffer.wrap(out, op, count);
++                    while (dst.hasRemaining()) {
++                        int got = history.read(dst, at);
++                        if (got <= 0) throw bad("short history");
++                        at += got;
++                    }
++                    op += count;
++                    mlen -= count;
++                    if (mlen == 0) continue;
++                }
+                 int from = (int) (op - off);
+                 if (off >= mlen) { System.arraycopy(out, from, out, op, mlen); op += mlen; }
+                 else for (int k = 0; k < mlen; k++) out[op++] = out[from + k];

@@ -143,13 +143,40 @@ jobs:
               for(String path:b.files.keySet()) check(Files.mismatch(new File(d,path).toPath(),new File(out,path).toPath())==-1,"bytes");
               try { b.export(out,(i,j)->{}); throw new AssertionError(); }
               catch(IOException expected) { check(new File(out,marker).exists(),"preserve"); }
+              File big=new File(d,marker);
+              try(OutputStream os=new FileOutputStream(big)) {
+                var rng=new java.util.Random(300);
+                byte[] page=new byte[1<<20];
+                for(int i=0;i<72;i++){rng.nextBytes(page);os.write(page);os.write(page,0,131072);}
+              }
+              File large=pack(new File("."),d,new File(t,"large.nup"),args[1],false);
+              Nup z=Nup.open(large);
+              PokopiaDump dump=new PokopiaDump(z);
+              dump.collect(z.lookup(z.base(),"romfs"),"base/romfs",0);
+              Nup.Node node=dump.files.get(marker);
+              check(node.codec!=0 && node.extentSize>(64L<<20),"large compressed extent");
+              File extracted=new File(t,"large");
+              dump.export(extracted,(i,j)->{});
+              check(Files.mismatch(big.toPath(),new File(extracted,marker).toPath())==-1,"large bytes");
+              System.out.println("Large compressed NUP OK: "+node.extentSize+" bytes, JVM heap "+Runtime.getRuntime().maxMemory());
+              try(RandomAccessFile bad=new RandomAccessFile(large,"rw")){
+                bad.seek(node.extentOffset+10000);
+                int old=bad.read();
+                bad.seek(node.extentOffset+10000);bad.write(old^1);
+              }
+              File broken=new File(t,"broken");
+              try {dump.export(broken,(i,j)->{}); throw new AssertionError("corruption accepted");}
+              catch(IOException expected){check(!broken.exists(),"no damaged dump");}
+              System.out.println("Corruption rejection OK");
               System.out.println("NUP export, version rejection, cancellation, no overwrite OK");
             }
           }
           JAVA
           jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
           javac -cp "$jar" -d "$t" "$src"/{PokopiaImport,PokopiaDump,Nup,Nsp,Zstd,Pack,DumpLayout,BuildCheck,RomfsCheck,Profile,ShaderLibs,PickedPath,CopyPlan}.java android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java "$t"/{BuildConfig,Bridge}.java
-          java -cp "$t" dev.nxnative.android.Bridge "$t"
+          python3 -m venv "$t/venv"
+          "$t/venv/bin/pip" install --only-binary=:all: zstandard==0.23.0
+          java -Xmx48m -cp "$t" dev.nxnative.android.Bridge "$t" "$t/venv/bin/python"
           cat > "$t/Scan.kt" <<'KT'
           import org.recompia.pkp.ui.DumpScanner
           fun main(args:Array<String>) {
