@@ -89,3 +89,75 @@ jobs:
           JAVA
           javac -d "$RUNNER_TEMP" android/app/src/main/java/dev/peanuts/ui/GameSearch.java "$RUNNER_TEMP/PokopiaSearch.java"
           java -cp "$RUNNER_TEMP" PokopiaSearch
+
+      - name: Read pinned Recompia folder scanner (GPL-3.0)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Dittobyte/Recompia
+          ref: 55440af11c70f87a386c4150634218dcf4ff1e67
+          path: recompia
+          persist-credentials: false
+          sparse-checkout: |
+            game-build/android/app/src/main/java/org/recompia/pkp/ui/DumpScanner.kt
+            game-build/release_b/dump_hashes.json
+          sparse-checkout-cone-mode: false
+      - name: Exercise PIKAMON NUP export with synthetic data and the Recompia scanner
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          t=$(mktemp -d)
+          src=android/app/src/main/java/dev/nxnative/android
+          python3 - "$t" "$src" <<'PY'
+          import ast,sys,json
+          from pathlib import Path
+          t,src=map(Path,sys.argv[1:])
+          tree=ast.parse(Path('dm/tools/tests/test_nup.py').read_text())
+          stub=next(n.value.value for n in ast.walk(tree) if isinstance(n,ast.Assign) and getattr(n.targets[0],'id','')=='STUB')
+          (t/'BuildConfig.java').write_text(stub)
+          build=json.loads(Path('../recompia/game-build/release_b/dump_hashes.json').read_text())['builds'][0]
+          assert all(x in (src/'PokopiaDump.java').read_text() for x in build['sha256'].values())
+          PY
+          cat > "$t/Bridge.java" <<'JAVA'
+          package dev.nxnative.android;
+          import java.io.*;
+          import java.nio.file.*;
+          import static dev.nxnative.android.NupJvmTest.*;
+          class Bridge {
+            public static void main(String[] args) throws Exception {
+              File t=new File(args[0]), d=new File(t,"source");
+              for(String name:PokopiaDump.HASH.keySet())
+                write(new File(d,"base/exefs/"+name), name.equals("main.npdm") ? npdm(0x0400A3A01EE4C000L,0) : nso(1,1024));
+              String marker="base/romfs/motor_asset_re/KIDS_PLATFORM_OUNCE/root.rdb";
+              write(new File(d,marker),random(1,2300000));
+              File f=pack(new File("."),d,new File(t,"fixture.nup"),"python3",true);
+              Nup n=Nup.open(f);
+              check(n.programId().equalsIgnoreCase(PokopiaDump.ID),"id");
+              try { PokopiaDump.inspect(f); throw new AssertionError("fake build"); }
+              catch(IOException expected) { check(expected.toString().contains("3.0.0"),"rejection"); }
+              PokopiaDump b=new PokopiaDump(n);
+              for(String dir:new String[]{"exefs","romfs"}) b.collect(n.lookup(n.base(),dir),"base/"+dir,0);
+              File out=new File(t,"out");
+              try { b.export(out,(i,j)->{throw new IOException("cancel");}); throw new AssertionError(); }
+              catch(IOException expected) { check(!out.exists() && t.listFiles(x->x.getName().startsWith(".pkp-")).length==0,"cleanup"); }
+              b.export(out,(i,j)->{});
+              for(String path:b.files.keySet()) check(Files.mismatch(new File(d,path).toPath(),new File(out,path).toPath())==-1,"bytes");
+              try { b.export(out,(i,j)->{}); throw new AssertionError(); }
+              catch(IOException expected) { check(new File(out,marker).exists(),"preserve"); }
+              System.out.println("NUP export, version rejection, cancellation, no overwrite OK");
+            }
+          }
+          JAVA
+          jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          javac -cp "$jar" -d "$t" "$src"/{PokopiaImport,PokopiaDump,Nup,Nsp,Zstd,Pack,DumpLayout,BuildCheck,RomfsCheck,Profile,ShaderLibs,PickedPath,CopyPlan}.java android/app/src/jvmtest/java/dev/nxnative/android/NupJvmTest.java "$t"/{BuildConfig,Bridge}.java
+          java -cp "$t" dev.nxnative.android.Bridge "$t"
+          cat > "$t/Scan.kt" <<'KT'
+          import org.recompia.pkp.ui.DumpScanner
+          fun main(args:Array<String>) {
+              val b = DumpScanner.Build("fixture","1f202122232425262728292a2b2c2d2e2f303132","fixture",1L,2300000L)
+              val r = DumpScanner.scan(args.first(),DumpScanner.Supported(listOf(b)))
+              check(r.chosen != null) { r.toString() }
+              println("Recompia scanner accepted synthetic base")
+          }
+          KT
+          kotlinc ../recompia/game-build/android/app/src/main/java/org/recompia/pkp/ui/DumpScanner.kt "$t/Scan.kt" -include-runtime -d "$t/scan.jar"
+          java -jar "$t/scan.jar" "$t/out"

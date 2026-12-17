@@ -42,3 +42,228 @@ new file mode 100644
 +shader_note	Pokemon Pokopia standalone NUP
 +fps_limit	60
 +fps_limit_present	1
+diff --git a/android/app/src/main/java/dev/nxnative/android/MainActivity.java b/android/app/src/main/java/dev/nxnative/android/MainActivity.java
+index 9b8b6c33..6b0ca4bf 100644
+--- a/android/app/src/main/java/dev/nxnative/android/MainActivity.java
++++ b/android/app/src/main/java/dev/nxnative/android/MainActivity.java
+@@ -1275,6 +1275,14 @@ public final class MainActivity extends Activity {
+                     android.util.Log.w("nxnative", "[RED] Add game: " + g.getName() + ": " + e);
+                     continue;
+                 }
++                if (PokopiaDump.ID.equalsIgnoreCase(k.id) && g.getName().endsWith(".nup")) {
++                    if (single && picked.size()==1) {
++                        runOnUiThread(()->{ if (!isFinishing() && !isDestroyed()) PokopiaImport.offer(this,g); });
++                        return;
++                    }
++                    k.error="Pokopia: select the .nup individually for Recompia.";
++                    continue;
++                }
+                 List<String> members = Pack.nupMembers(g);   // a collection's .nup: a card per game in it, each with its own pack
+                 fill(k, single && members.size() < 2);
+                 for (int m = 1; m < members.size(); m++) {
+diff --git a/android/app/src/main/java/dev/nxnative/android/Nup.java b/android/app/src/main/java/dev/nxnative/android/Nup.java
+index 6752648c..a8fb6f94 100644
+--- a/android/app/src/main/java/dev/nxnative/android/Nup.java
++++ b/android/app/src/main/java/dev/nxnative/android/Nup.java
+@@ -561,11 +561,17 @@ final class Nup {
+      * big part, is not kept. A frame with a window above STREAM_WINDOW falls back to read.
+      */
+     void hashTo(Node f, MessageDigest h) throws IOException {
++        copyVerified(f,h::update,false);
++    }
++
++    void copyVerified(Node f, Zstd.Sink target, boolean limited) throws IOException {
++        if (limited && f.codec!=0 && f.extentSize>Math.min(64L<<20,Runtime.getRuntime().maxMemory()/5))
++            throw new IOException("Compressed extent too large: "+f.name);
+         if (f.dir) throw new IOException(f.name + " is a directory");
+         if (f.size == 0) return;
+         MessageDigest own = sha256();
+         long[] n = {0};
+-        Zstd.Sink sink = (b, off, len) -> { own.update(b, off, len); h.update(b, off, len); n[0] += len; };
++        Zstd.Sink sink = (b, off, len) -> { own.update(b, off, len); target.accept(b, off, len); n[0] += len; };
+         try (Source r = source(file)) {
+             if (f.codec == 0) {
+                 if (f.extentSize != f.size) throw new IOException(f.name + ": a raw extent of another size than the file");
+@@ -583,7 +589,9 @@ final class Nup {
+                     Zstd.decodeTo(z, 0, z.length, STREAM_WINDOW, sink);
+                 } catch (IOException e) {
+                     if (n[0] != 0 || e.getMessage() == null || !e.getMessage().contains(Zstd.WINDOW_TOO_LARGE)) throw e;
+-                    h.update(read(f, -1));   // nothing was given out yet: the whole-file way (the SHA-256 is checked in it)
++                    if (limited) throw e;
++                    byte[] all=read(f,-1);
++                    target.accept(all,0,all.length);   // nothing was given out yet: the whole-file way (the SHA-256 is checked in it)
+                     return;
+                 }
+                 if (n[0] != f.size) throw new IOException(f.name + ": decompressed to " + n[0] + " bytes, the TOC says " + f.size);
+diff --git a/android/app/src/main/java/dev/nxnative/android/PokopiaDump.java b/android/app/src/main/java/dev/nxnative/android/PokopiaDump.java
+new file mode 100644
+index 00000000..c48f8b6b
+--- /dev/null
++++ b/android/app/src/main/java/dev/nxnative/android/PokopiaDump.java
+@@ -0,0 +1,95 @@
++package dev.nxnative.android;
++
++import java.io.*;
++import java.nio.file.*;
++import java.util.*;
++
++// Recompia 55440af1, game-build/release_b/dump_hashes.json, build 300.
++final class PokopiaDump {
++    static final String ID = "0400A3A01EE4C000";
++    static final Map<String,String> HASH = Map.of(
++        "main","2e56e2bdb6336fe244580a9c18d34997c4bdabbe6f2af688c4acb46bde701e1a",
++        "sdk","7c12078e9f853f5d77f395155f7308f264fa6e93fadaeba8dca525f4483c09b2",
++        "subsdk0","2e91ffc8b6f036ffd34fdb3c3dc280dec80956308e34ea866167650842c9f3be",
++        "rtld","166d3b75ec5559cd241cbacf03dbf16c267a2cbfc95c33c41ba02d3a03c5616f",
++        "main.npdm","6fb76f130679df1a4d91bf4fc48e993f282c40ab610add5907985c50e878a6c7");
++    static String hex(byte[] bytes) {
++        StringBuilder s = new StringBuilder();
++        for (byte b : bytes) s.append(String.format(Locale.ROOT,"%02x",b & 255));
++        return s.toString();
++    }
++    final Nup n;
++    final Map<String,Nup.Node> files = new LinkedHashMap<>();
++    final Set<Long> visited = new HashSet<>();
++    long total, romBytes;
++    int romCount;
++    PokopiaDump(Nup n) { this.n = n; }
++    void collect(Nup.Node node, String path, int depth) throws IOException {
++        if (node == null || depth > 64 || files.size() > 10000) throw new IOException("Invalid NUP tree");
++        if (node.dir) {
++            if (!visited.add(node.index)) throw new IOException("Repeated directory");
++            for (Nup.Node child : n.children(node)) {
++                String s = child.name;
++                if (s.isEmpty() || s.equals(".") || s.equals("..") || s.contains("/") || s.contains("\\") || s.indexOf(0)>=0)
++                    throw new IOException("Unsafe NUP path");
++                collect(child,path+"/"+s,depth+1);
++            }
++        } else {
++            if (files.put(path,node)!=null || node.size<0 || node.size>Long.MAX_VALUE-total) throw new IOException("Invalid entry");
++            total += node.size;
++            if (path.startsWith("base/romfs/")) { romBytes += node.size; romCount++; }
++        }
++    }
++    static PokopiaDump inspect(File file) throws IOException {
++        Nup n = Nup.open(file);
++        if (!ID.equalsIgnoreCase(n.programId()) || n.base()==null || n.base().version!=0 || !n.of(Nup.UPDATE).isEmpty())
++            throw new IOException("Cần NUP Pokopia 3.0.0 bản gộp v0.");
++        PokopiaDump d = new PokopiaDump(n);
++        for (String dir : List.of("exefs","romfs")) d.collect(n.lookup(n.base(),dir),"base/"+dir,0);
++        for (Map.Entry<String,String> e : HASH.entrySet()) {
++            Nup.Node f=d.files.get("base/exefs/"+e.getKey());
++            if (f==null || !hex(f.sha256).equals(e.getValue())) throw new IOException("Pokopia 3.0.0: sai hoặc thiếu "+e.getKey());
++        }
++        if (d.romCount<45 || d.romBytes<8209708666L || !d.files.containsKey("base/romfs/motor_asset_re/KIDS_PLATFORM_OUNCE/root.rdb"))
++            throw new IOException("RomFS Pokopia không đủ dữ liệu.");
++        for (Nup.Pkg p : n.of(Nup.ADDON)) {
++            if (p.titleId!=0x0400A3A01EE4D001L) throw new IOException("DLC chưa hỗ trợ");
++            d.collect(n.lookup(p,"romfs"),"aoc/0400a3a01ee4d001/romfs",0);
++        }
++        return d;
++    }
++    interface Progress { void update(long done, long total) throws IOException; }
++    void export(File dest, Progress progress) throws IOException {
++        Path end=dest.toPath().toAbsolutePath();
++        Path parent=end.getParent();
++        if (Files.exists(end,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Đã có thư mục "+dest);
++        if (parent.toFile().getUsableSpace() < total + (256L<<20)) throw new IOException("Thiếu chỗ trống để giải nén.");
++        Path tmp=Files.createTempDirectory(parent,".pkp-");
++        List<Path> created=new ArrayList<>();
++        long[] done={0};
++        try {
++            for (Map.Entry<String,Nup.Node> e: files.entrySet()) {
++                Path path=tmp.resolve(e.getKey()).normalize();
++                if (!path.startsWith(tmp)) throw new IOException("Invalid path");
++                Files.createDirectories(path.getParent());
++                if (!path.getParent().toRealPath().startsWith(tmp.toRealPath())) throw new IOException("Invalid directory");
++                try (OutputStream out=new BufferedOutputStream(Files.newOutputStream(path,StandardOpenOption.CREATE_NEW),262144)) {
++                    created.add(path);
++                    n.copyVerified(e.getValue(),(b,o,l)->{
++                        out.write(b,o,l);
++                        progress.update(done[0]+=l,total);
++                    },true);
++                }
++            }
++            if (done[0]!=total) throw new IOException("Incomplete export");
++            Files.move(tmp,end);
++            created.clear();
++        } finally {
++            for (Path p : created) {
++                if (!Files.exists(tmp)) break;
++                for (; !p.equals(tmp); p=p.getParent()) p.toFile().delete();
++            }
++            if (!created.isEmpty() || Files.exists(tmp)) tmp.toFile().delete();
++        }
++    }
++}
+diff --git a/android/app/src/main/java/dev/nxnative/android/PokopiaImport.java b/android/app/src/main/java/dev/nxnative/android/PokopiaImport.java
+new file mode 100644
+index 00000000..6f185626
+--- /dev/null
++++ b/android/app/src/main/java/dev/nxnative/android/PokopiaImport.java
+@@ -0,0 +1,65 @@
++package dev.nxnative.android;
++
++import android.app.*;
++import android.os.Environment;
++import android.content.Intent;
++import java.io.*;
++import java.util.concurrent.atomic.AtomicBoolean;
++
++final class PokopiaImport {
++    static final AtomicBoolean busy = new AtomicBoolean();
++    static void offer(Activity a, File file) {
++        if (!Environment.isExternalStorageManager()) {
++            new AlertDialog.Builder(a).setMessage("Cần quyền truy cập tất cả tệp để ghi vào Download. Cấp quyền trong cài đặt ứng dụng rồi chọn lại NUP.")
++                .setPositiveButton("OK",null).show();
++            return;
++        }
++        File dst=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"PIKAMON-Pokopia-300");
++        new AlertDialog.Builder(a).setTitle("Pokopia 3.0.0 • Thử nghiệm")
++            .setMessage("Giải nén bản sao vào "+dst+" (hơn 8 GB, ứng dụng có quyền đọc bộ nhớ chung có thể truy cập). Giữ màn hình này mở. Cần Recompia cài riêng để biên dịch shader và chơi. Không ghi đè thư mục cũ.")
++            .setNegativeButton("Hủy",null).setPositiveButton("Kiểm tra và giải nén",(d,w)->start(a,file,dst)).show();
++    }
++    static void start(Activity a, File file, File dst) {
++        if (!busy.compareAndSet(false,true)) return;
++        AtomicBoolean cancel=new AtomicBoolean();
++        ProgressDialog dialog=new ProgressDialog(a);
++        dialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
++        dialog.setMax(100);
++        dialog.setTitle("Pokopia 3.0.0");
++        dialog.setMessage("Đang kiểm tra và giải nén NUP");
++        dialog.setOnCancelListener(d->cancel.set(true));
++        dialog.setCanceledOnTouchOutside(false);
++        dialog.show();
++        new Thread(()->{
++            String failure=null;
++            try {
++                int[] last={-1};
++                PokopiaDump.inspect(file).export(dst,(done,total)->{
++                    if (cancel.get() || a.isDestroyed() || a.isFinishing()) throw new IOException("Đã hủy");
++                    int pct=(int)(done*100.0/total);
++                    if (pct!=last[0]) { last[0]=pct; a.runOnUiThread(()->dialog.setProgress(pct)); }
++                });
++            } catch (IOException | RuntimeException e) { failure=e.toString(); }
++            finally { busy.set(false); }
++            String err=failure;
++            a.runOnUiThread(()->{
++                if (a.isDestroyed() || a.isFinishing()) return;
++                dialog.dismiss();
++                if (cancel.get()) return;
++                AlertDialog.Builder msg=new AlertDialog.Builder(a).setPositiveButton("Đóng",null);
++                if (err!=null) msg.setMessage(err);
++                else {
++                    msg.setMessage("Đã kiểm tra và giải nén. Trong Recompia, chọn "+dst+" rồi chọn Start building và Translate on this phone.");
++                    msg.setNeutralButton("Mở Recompia",(d,w)->{
++                        try {
++                            a.startActivity(new Intent(Intent.ACTION_MAIN).setClassName("org.recompia.pkp","org.recompia.pkp.MainActivity"));
++                        } catch (RuntimeException e) {
++                            android.widget.Toast.makeText(a,"Hãy cài hoặc mở Recompia thủ công.",android.widget.Toast.LENGTH_LONG).show();
++                        }
++                    });
++                }
++                msg.show();
++            });
++        },"pikamon-pokopia").start();
++    }
++}
