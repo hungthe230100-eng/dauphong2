@@ -1,0 +1,44 @@
+diff --git a/android/app/src/main/java/dev/peanuts/ui/GameSearch.java b/android/app/src/main/java/dev/peanuts/ui/GameSearch.java
+--- a/android/app/src/main/java/dev/peanuts/ui/GameSearch.java
++++ b/android/app/src/main/java/dev/peanuts/ui/GameSearch.java
+@@ -75,9 +75,9 @@
+         public boolean idUnknown;
+     }
+ 
+-    private static final Pattern ID = Pattern.compile("(?<![0-9a-f])(01[0-9a-f]{14})(?![0-9a-f])");
++    private static final Pattern ID = Pattern.compile("(?<![0-9a-f])(0[14][0-9a-f]{14})(?![0-9a-f])");
+     private static final Pattern VERSION = Pattern.compile("(?<![a-z0-9])v(\\d{1,10})(?![0-9])");
+-    private static final Pattern ID_START = Pattern.compile("01[0-9a-f]{4,13}");
++    private static final Pattern ID_START = Pattern.compile("0[14][0-9a-f]{4,13}");
+     private static final Pattern ROMAN = Pattern.compile("(X{0,3})(IX|IV|V?I{0,3})");
+     private static final int CLOSE_MAX = 5;
+ 
+diff --git a/dm/games/0400A3A01EE4C000/game.tsv b/dm/games/0400A3A01EE4C000/game.tsv
+new file mode 100644
+--- /dev/null
++++ b/dm/games/0400A3A01EE4C000/game.tsv
+@@ -0,0 +1,24 @@
++# Pokemon Pokopia, standalone NUP base, no legacy camera or resolution patches.
++title_id	0400A3A01EE4C000
++program_id	0400A3A01EE4C000
++name	Pokemon Pokopia
++ipa	PokemonPokopia.ipa
++app_category	public.app-category.simulation-games
++pad_layout	full
++time_of_day	1
++build	v0	3.0.0	main=24b7f2793553d9d274609fdd0db4b90f	subsdk0=9646a69cb1024ba919fddaa4265e6bc5	sdk=cc7da00d672399efe7958790d17fae39
++package	v0
++shader_versions	v0
++modules	main subsdk0 sdk
++romfs_marker	motor_asset_re/KIDS_PLATFORM_OUNCE/root.rdb
++zip_store	.fdata:.file:.rdb:.webm:.metallib
++mem_reserve	0x270000000
++mem_alias	0x10000000
++mem_stack	0x10000000
++app_pool	0x240000000
++sys_resource	0x0
++mem_used	0x5600000
++shader_groups	/motor_asset_re/=rdb
++shader_note	Pokemon Pokopia standalone NUP
++fps_limit	60
++fps_limit_present	1

@@ -1,7 +1,7 @@
 name: Check PIKAMON upstream integration
 on:
   push:
-    branches: [games/dqm-world]
+    branches: [games/pokopia-300]
 permissions:
   contents: read
 jobs:
@@ -55,3 +55,37 @@ jobs:
               assert gen.build_profile_bytes(gen.gamepy.load(title)), title
           print('Verified 228 runtime profiles')
           PY
+
+      - name: Test Pokopia 3.0.0 profile and Android search independently of shader extraction
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          git apply "$GITHUB_WORKSPACE/build-project/Pokopia-profile.patch"
+          title=0400A3A01EE4C000
+          python3 dm/peanuts/profile/gen_runtime_profile.py profile "$title" "$RUNNER_TEMP/pkp.bin"
+          test -s "$RUNNER_TEMP/pkp.bin"
+          python3 - <<'PY'
+          from pathlib import Path
+          g = Path('dm/games/0400A3A01EE4C000')
+          rows = [s.split() for s in (g/'game.tsv').read_text().splitlines() if s and not s.startswith('#')]
+          assert [r[:4] for r in rows if r[0]=='build'] == [['build','v0','3.0.0','main=24b7f2793553d9d274609fdd0db4b90f']]
+          assert not (g/'patches.py').exists() and not any(r[0]=='res_levels' for r in rows)
+          print('Pokopia 3.0.0 runtime profile compiled without 2.0.1 hooks')
+          PY
+          cat > "$RUNNER_TEMP/PokopiaSearch.java" <<'JAVA'
+          import dev.peanuts.ui.GameSearch;
+          import java.util.List;
+          class PokopiaSearch {
+              public static void main(String[] args) {
+                  var pk = new GameSearch.Game("0400A3A01EE4C000","Pokemon Pokopia",List.of(),new long[]{0});
+                  var dq = new GameSearch.Game("01000F1021FB0000","Dragon Quest Monsters",List.of(),new long[]{65536});
+                  for (String q : List.of("Pokopia","0400A3A0","0400A3A01EE4C000","0400A3A01EE4C800","0400A3A01EE4D001","01000F1021FB0000")) {
+                      var hits = GameSearch.find(List.of(pk,dq),q).hits;
+                      if (hits.size()!=1 || hits.get(0).game!=(q.startsWith("01") ? dq : pk)) throw new AssertionError(q);
+                      System.out.println(q+" -> "+hits.get(0).why);
+                  }
+              }
+          }
+          JAVA
+          javac -d "$RUNNER_TEMP" android/app/src/main/java/dev/peanuts/ui/GameSearch.java "$RUNNER_TEMP/PokopiaSearch.java"
+          java -cp "$RUNNER_TEMP" PokopiaSearch
