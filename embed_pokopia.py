@@ -85,3 +85,25 @@ edit(bridge,'Trong Recompia','Trong mô-đun Pokopia')
 edit(bridge,'new AlertDialog.Builder(a).setTitle("Pokopia','''new AlertDialog.Builder(a).setNeutralButton("Mở Pokopia",(d,w)->
             a.startActivity(new Intent().setClassName(a,"org.recompia.pkp.ui.MainActivity"))).setTitle("Pokopia''')
 edit(kt/'build/BuildService.kt','packageManager.getLaunchIntentForPackage(packageName)','Intent(this, org.recompia.pkp.ui.MainActivity::class.java)')
+
+# Home is built before the library scan, including on a fresh install.
+home = bridge.with_name('MainActivity.java')
+anchor = '        gameBox = new LinearLayout(this);'
+assert home.read_text().count(anchor)==1
+edit(home,anchor,'''        Ui.add(content, Ui.action(this, R.drawable.ic_add, "Pokopia", Ui.Kind.PRIMARY, v -> {
+            new AlertDialog.Builder(this).setTitle("Pokopia 3.0.0")
+                .setItems(new String[]{"Chọn tệp Pokopia .nup", "Mở Pokopia"}, (dialog, which) -> {
+                    if (which == 1) {
+                        startActivity(new Intent().setClassName(this, "org.recompia.pkp.ui.MainActivity"));
+                    } else if (!Environment.isExternalStorageManager()) {
+                        new AlertDialog.Builder(this).setTitle("Quyền truy cập tệp")
+                            .setMessage("Để giải nén vào Download, hãy cho phép truy cập tất cả tệp rồi quay lại chọn Pokopia.")
+                            .setPositiveButton("Mở cài đặt", (d, w) -> openAccessSettings())
+                            .setNegativeButton("Hủy", null).show();
+                    } else {
+                        relinkFor = null;
+                        pickNup();
+                    }
+                }).setNegativeButton("Hủy", null).show();
+        }), 12);
+''' + anchor)
