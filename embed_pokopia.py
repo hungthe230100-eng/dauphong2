@@ -84,3 +84,4 @@ edit(bridge,'Mở Recompia','Mở Pokopia')
 edit(bridge,'Trong Recompia','Trong mô-đun Pokopia')
 edit(bridge,'new AlertDialog.Builder(a).setTitle("Pokopia','''new AlertDialog.Builder(a).setNeutralButton("Mở Pokopia",(d,w)->
             a.startActivity(new Intent().setClassName(a,"org.recompia.pkp.ui.MainActivity"))).setTitle("Pokopia''')
+edit(kt/'build/BuildService.kt','packageManager.getLaunchIntentForPackage(packageName)','Intent(this, org.recompia.pkp.ui.MainActivity::class.java)')

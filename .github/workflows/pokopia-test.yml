@@ -73,24 +73,6 @@ jobs:
       - name: Install fontTools for the bundled button glyph font
         run: python -m pip install fonttools
 
-      - name: Set up .NET 10
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          dotnet-version: "10.0.x"
-
-      - name: Set up Android SDK and NDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-
-      - name: Install Android compile packages
-        run: sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
-
-      - name: Install Linux build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh ninja-build
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-
-
       - name: Check out pinned Recompia Android sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -113,7 +95,25 @@ jobs:
           cd android/app
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
-          ./gradlew -PnxApp=peanuts -PnxAppId=pkptest :pokopia:compileDebugKotlin --console=plain
+          ./gradlew -PnxApp=peanuts -PnxAppId=pkptest -PnxPackEngine=fake :pokopia:compileDebugKotlin --console=plain
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install Android compile packages
+        run: sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+
       - name: Restore Peanuts 0.2.2.1 release prewarm seeds
         run: |
           mkdir -p "$RUNNER_TEMP/prewarm-seeds"
@@ -152,7 +152,7 @@ jobs:
           for lib in libpkp_rt libSDL3 libpython_exec libspirv_harness libllvm_exec; do
             grep -Fx "lib/arm64-v8a/$lib.so" "$RUNNER_TEMP/entries"
           done
-          grep 'lib/arm64-v8a/libnxhost' "$RUNNER_TEMP/entries" | head
+          grep -m1 'lib/arm64-v8a/libnxhost' "$RUNNER_TEMP/entries"
           grep -Fx assets/shaders/build_shaders.py "$RUNNER_TEMP/entries"
           apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
           grep -F 'org.recompia.pkp.ui.MainActivity' "$RUNNER_TEMP/manifest.xml"
