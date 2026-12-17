@@ -135,6 +135,13 @@ jobs:
           echo "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3  ../sdl.tgz" | sha256sum -c
           tar -xzf ../sdl.tgz -C ..
           python ../build-project/embed_pokopia.py ../SDL3-3.4.18 ../pkp.apk
+          # AGP generates the combined app's own baseline profile for release.
+          python - <<'PY'
+          from pathlib import Path
+          folder = Path('android/app/pokopia/src/main/assets/dexopt')
+          for filename in ('baseline.prof', 'baseline.profm'):
+              (folder / filename).unlink(missing_ok=True)
+          PY
 
       - name: Restore Peanuts 0.2.2.1 release prewarm seeds
         run: |
