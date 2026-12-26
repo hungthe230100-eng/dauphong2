@@ -54,6 +54,9 @@ jobs:
           test -s games/0400A3A01EE4C000/game.tsv
           test "$(grep -cE '^[0-9A-F]{16}$' release/release-titles.txt)" = 230
 
+      - name: Fetch large shader tables used by game profiles
+        working-directory: peanuts-native
+        run: python3 scripts/tables.py get
       - name: Restore PIKAMON release signing key
         env:
           KEYSTORE_B64: ${{ secrets.NX_SIGN_STORE_B64 || secrets.X_SIGN_STORE_B64 }}
