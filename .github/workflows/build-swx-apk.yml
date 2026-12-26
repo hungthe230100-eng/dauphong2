@@ -49,7 +49,7 @@ jobs:
         working-directory: peanuts-native
         run: |
           set -euo pipefail
-          base64 --decode "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64" | xz -dc | git apply -
+          base64 --decode "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64" | tar -xJOf - PIKAMON-0.2.3.patch | git apply -
           test -s games/01003AF0200B0000/game.tsv
           test -s games/0400A3A01EE4C000/game.tsv
           test "$(grep -cE '^[0-9A-F]{16}$' release/release-titles.txt)" = 230
