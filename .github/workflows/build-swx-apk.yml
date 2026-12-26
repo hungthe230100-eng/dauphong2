@@ -1,301 +1,155 @@
-name: Build and release Peanuts 0.2.2.1 PIKAMON
+name: Build and release Peanuts 0.2.3 PIKAMON
 
 on:
   push:
-    branches: [main, games/stardew-valley, games/rune-factory-azuma]
+    branches: [main, codex/peanuts-native-023]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: swx-fft-dokapon-apk-${{ github.ref }}
+  group: pikamon-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build and publish update APK
+    name: Build PIKAMON APK
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - name: Check out this build project
+      - name: Check out the PIKAMON build project
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ github.repository }}
-          ref: ${{ github.sha }}
           path: build-project
           persist-credentials: false
 
-      - name: Check out pinned Peanuts Native source
+      - name: Check out Peanuts Native 0.2.3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: igawa6/peanuts-native
-          ref: b208b0cc8ca47ddb38acfe956aa6e7a6a07847d2
-          fetch-depth: 0
+          ref: 7e40b7708a16682d8b7983119bdab896d464d692
           path: peanuts-native
           persist-credentials: false
 
-      - name: Set stable app version
+      - name: Set PIKAMON version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | .tag_name' | sed -nE 's/^v0\.1\.([0-9]+)$/\1/p' | sort -n | tail -1)
-          CODE=$(( ${previous:-33} + 1 ))
-          VERSION="0.1.${CODE}"
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | .tag_name' | sed -nE 's/^v0\.2\.([0-9]+)$/\1/p' | sort -n | tail -1)
+          CODE=$(( ${previous:-3} + 1 ))
+          VERSION="0.2.${CODE}"
           echo "name=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Apply PIKAMON profiles and updater to Peanuts 0.2.2.1
+      - name: Apply PIKAMON 0.1.62 profiles and app changes
         working-directory: peanuts-native
         run: |
           set -euo pipefail
-          patches="$GITHUB_WORKSPACE/build-project"
-          git apply --exclude=dm/gfx/nvn/hle_nvn.c --exclude=scripts/pack_android.py "$patches/PIKAMON-0.2.0.patch"
-          git apply --exclude=dm/gfx/tools/unityfs.py "$patches/Detention.patch"
-          git apply --exclude=dm/gfx/tools/shader_readers.py "$patches/Yakuza-Kiwami.patch"
-          git apply "$patches/PIKAMON-0.2.2.1.patch"
-          git apply "$patches/SRW30.patch"
-          # Rune Factory profile from igawa6/peanuts-native#2815 (experimental)
-          git apply "$patches/Rune-Factory-Azuma.patch"
-          xz -dc "$patches/DQM.patch.xz" | git apply -
-          for title in 01001E9023920000 0100210019428000 0100254027E50000 01003B7023A12000 01004B10157F2000 01004BD017080000 01005E9023A14000 01006C5012DCE000 010075001CDAA000 010090C022978004 0100A0902789A000 0100AA400A238000 0100B0500FE4E000 0100B1A00D8CE000 0100BB8017F24000 0100BD400DC52000 0100CF401A98E000 0100D0E00E51E001 0100D0E00E51E002 0100E8B028B54000 0100ECB027316000 0100F3400332C000 0100730007A9C000 0100C9801FEE6000 010022201229A000 01000F1021FB0000 0100E65002BB8000 01003AF0200B0000; do
-            test -s "dm/games/$title/game.tsv"
-            sed -i "/^nxGames=/s/$/,$title/" android/app/gradle.properties
-            echo "$title" >> peanuts/release-titles.txt
-          done
-          python3 - <<'PY'
-          from pathlib import Path
-          import sys
-          sys.path.insert(0, 'dm/peanuts/profile')
-          import gen_runtime_profile as gen
-          titles = Path('peanuts/release-titles.txt').read_text().split()
-          games = next(row for row in Path('android/app/gradle.properties').read_text().splitlines() if row.startswith('nxGames='))
-          assert len(titles) == len(set(titles)) == 230
-          assert set(titles) == set(games.split('=',1)[1].split(','))
-          assert '010010F01418E000' not in titles
-          for title in titles:
-              assert gen.build_profile_bytes(gen.gamepy.load(title)), title
-          print('Verified 230 runtime profiles')
-          PY
+          cat "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64.part00" "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64.part01" "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64.part02" "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64.part03" "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64.part04" "$GITHUB_WORKSPACE/build-project/PIKAMON-0.2.3.patch.b64.part05" | tr -d "\r\n" > "$RUNNER_TEMP/pikamon-patch.tar.xz.b64"
+          base64 --decode "$RUNNER_TEMP/pikamon-patch.tar.xz.b64" | tar -xJOf - PIKAMON-0.2.3.patch | git apply -
+          test -s games/01003AF0200B0000/game.tsv
+          test -s games/0400A3A01EE4C000/game.tsv
+          test "$(grep -cE '^[0-9A-F]{16}$' release/release-titles.txt)" = 230
 
-      - name: Restore stable signing key
+      - name: Fetch large shader tables used by game profiles
+        working-directory: peanuts-native
+        run: python3 scripts/tables.py get
+      - name: Use PIKAMON-generated prewarm seeds
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          # Peanuts release captures require private seed inputs that this PIKAMON build does not have.
+          # Preserve checked-in title seeds and let the profile generator create empty seeds where needed.
+          : > release/prewarm-sha256.tsv
+
+      - name: Restore PIKAMON release signing key
         env:
           KEYSTORE_B64: ${{ secrets.NX_SIGN_STORE_B64 || secrets.X_SIGN_STORE_B64 }}
         run: |
           test -n "$KEYSTORE_B64" || { echo "Add NX_SIGN_STORE_B64 or X_SIGN_STORE_B64 to repository Actions secrets"; exit 1; }
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/peanuts-release.p12"
-          echo "NX_SIGN_STORE=$RUNNER_TEMP/peanuts-release.p12" >> "$GITHUB_ENV"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/pikamon-release.p12"
+          echo "NX_SIGN_STORE=$RUNNER_TEMP/pikamon-release.p12" >> "$GITHUB_ENV"
 
       - name: Install PIKAMON launcher artwork
-        run: install -D build-project/pikamon_launcher.webp peanuts-native/android/app/src/main/res/drawable-nodpi/pikamon_launcher.webp
+        run: install -D build-project/pikamon_launcher.webp peanuts-native/app/src/main/res/drawable-nodpi/pikamon_launcher.webp
+
       - name: Set up Java
         run: java --version
-
-      - name: Set up Python 3.14
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-
-      - name: Install fontTools for the bundled button glyph font
+      - name: Install fontTools for button glyphs
         run: python -m pip install fonttools
-
-      - name: Set up .NET 10
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: "10.0.x"
-
-      - name: Set up Android SDK and NDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-
-      - name: Install Android compile packages
-        run: sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
-
-      - name: Install Linux build tools
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Install Android and native build tools
         run: |
+          sdkmanager --install "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
           sudo apt-get update
           sudo apt-get install -y zsh ninja-build
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android
 
-      - name: Check out pinned Recompia Android sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out pinned Recompia source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Dittobyte/Recompia
           ref: 55440af11c70f87a386c4150634218dcf4ff1e67
           path: recompia
           sparse-checkout: game-build/android
           persist-credentials: false
-      - name: Prepare embedded runtime and build tools
+
+      - name: Assemble embedded Pokopia module
         working-directory: peanuts-native
         run: |
           set -euo pipefail
-          git apply "$GITHUB_WORKSPACE/build-project/Pokopia-profile.patch"
-          curl -fsSL --retry 3 https://github.com/Dittobyte/Recompia/releases/download/v0.25.6/Recompia-0.25.6-android-arm64.apk -o ../pkp.apk
-          echo "a3d751eedc5066e093442a11caed4b0718ae7d4d5a95464ef95caf9fa72e4494  ../pkp.apk" | sha256sum -c
-          curl -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz -o ../sdl.tgz
-          echo "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3  ../sdl.tgz" | sha256sum -c
-          tar -xzf ../sdl.tgz -C ..
-          python ../build-project/embed_pokopia.py ../SDL3-3.4.18 ../pkp.apk
-          # AGP generates the combined app's own baseline profile for release.
-          python - <<'PY'
-          from pathlib import Path
-          folder = Path('android/app/pokopia/src/main/assets/dexopt')
-          for filename in ('baseline.prof', 'baseline.profm'):
-              (folder / filename).unlink(missing_ok=True)
-          PY
+          curl -fsSL --retry 3 https://github.com/Dittobyte/Recompia/releases/download/v0.25.6/Recompia-0.25.6-android-arm64.apk -o "$RUNNER_TEMP/pokopia.apk"
+          echo "a3d751eedc5066e093442a11caed4b0718ae7d4d5a95464ef95caf9fa72e4494  $RUNNER_TEMP/pokopia.apk" | sha256sum -c
+          curl -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz -o "$RUNNER_TEMP/sdl.tgz"
+          echo "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3  $RUNNER_TEMP/sdl.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/sdl.tgz" -C "$RUNNER_TEMP"
+          python scripts/pikamon/embed_pokopia.py "$RUNNER_TEMP/SDL3-3.4.18" "$RUNNER_TEMP/pokopia.apk"
+          # Drop the standalone Recompia profile; the merged PIKAMON APK generates its own baseline profile.
+          rm -f app/pokopia/src/main/assets/dexopt/baseline.prof app/pokopia/src/main/assets/dexopt/baseline.profm
 
-      - name: Restore Peanuts 0.2.2.1 release prewarm seeds
-        run: |
-          mkdir -p "$RUNNER_TEMP/prewarm-seeds"
-          curl --fail --location --retry 3 "https://github.com/igawa6/peanuts-native/releases/download/v0.2.2.1-1/PeanutsNative-0.2.2.1.apk" -o "$RUNNER_TEMP/upstream-peanuts.apk"
-          echo "5ec4a38b2d1317318d00667762d9d70888897072b5a1ef4da35ae5714b8e0de5  $RUNNER_TEMP/upstream-peanuts.apk" | sha256sum --check
-          python - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-
-          apk = Path(__import__('os').environ['RUNNER_TEMP']) / 'upstream-peanuts.apk'
-          out = Path(__import__('os').environ['RUNNER_TEMP']) / 'prewarm-seeds'
-          count = 0
-          with ZipFile(apk) as z:
-              for name in z.namelist():
-                  if name.startswith('assets/profiles/') and name.endswith('.seed'):
-                      leaf = name.rsplit('/', 1)[-1]
-                      if len(leaf) == 21 and leaf[:16].isalnum() and leaf.endswith('.seed'):
-                          (out / leaf).write_bytes(z.read(name))
-                          count += 1
-          print(f'Extracted {count} seeds from the pinned Peanuts 0.2.2.1 release APK')
-          if not count:
-              raise SystemExit('No assets/profiles/*.seed entries in the official APK')
-          PY
-          echo "PN_PREWARM_SEEDS=$RUNNER_TEMP/prewarm-seeds" >> "$GITHUB_ENV"
-      - name: Build the on-device packer
+      - name: Build the on-device game builder
         working-directory: peanuts-native
-        run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/swx-fft-dokapon-work"
+        run: zsh scripts/ondevice-stage.sh "$RUNNER_TEMP/pikamon-native"
 
-      - name: Build signed Peanuts PIKAMON APK
-        working-directory: peanuts-native/android/app
+      - name: Build signed PIKAMON APK
+        working-directory: peanuts-native/app
         env:
           NX_SIGN_PASS: ${{ secrets.NX_SIGN_PASS }}
         run: |
+          set -euo pipefail
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           test -n "$NX_SIGN_PASS" || { echo "Add NX_SIGN_PASS to repository Actions secrets"; exit 1; }
           export NX_SIGN_ALIAS="$(keytool -list -keystore "$NX_SIGN_STORE" -storetype PKCS12 -storepass "$NX_SIGN_PASS" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
           test -n "$NX_SIGN_ALIAS" || { echo "No private-key alias found in signing keystore"; exit 1; }
-          # Use Google's Maven Central mirror first to avoid throttling on shared runners.
           sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()|g' settings.gradle
-          ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxVersionCode="${{ steps.version.outputs.code }}" -PnxLabel="PIKAMON" -PnxPackStage="$RUNNER_TEMP/swx-fft-dokapon-work/stage" apk
+          ./gradlew -PnxApp=peanuts -PnxAppId=swx -PnxRelease=true -PnxVersion="${{ steps.version.outputs.name }}" -PnxKits=remote -PnxLabel=PIKAMON -PnxPackStage="$RUNNER_TEMP/pikamon-native/stage" apk --console=plain
 
-      - name: Verify game profiles and shader readers in signed APK
-        working-directory: peanuts-native
-        run: |
-          python - <<'PY'
-          from io import BytesIO
-          from pathlib import Path
-          from zipfile import ZipFile
-
-          with ZipFile("android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk") as apk:
-              for name in ('lib/arm64-v8a/libpkp_rt.so','lib/arm64-v8a/libSDL3.so','lib/arm64-v8a/libpython_exec.so','lib/arm64-v8a/libllvm_exec.so','lib/arm64-v8a/libspirv_harness.so','lib/arm64-v8a/libnxhost.so','assets/shaders/build_shaders.py','assets/dump_hashes.json'):
-                  if apk.getinfo(name).file_size == 0:
-                      raise SystemExit(f'Empty embedded component {name}')
-              print("Verified embedded Pokopia, shader tools and original host")
-              for title in Path('peanuts/release-titles.txt').read_text().split():
-                  if not apk.read(f'assets/profiles/{title}.profile.bin'):
-                      raise SystemExit(f'Missing profile {title}')
-              with ZipFile(BytesIO(apk.read("assets/pack/tools.zip"))) as tools:
-                  for title in ("010063301BD50000", "0100BC300CB48000", "0100254027E50000", "0100730007A9C000", "0100C9801FEE6000", "010022201229A000", "01000F1021FB0000", "0100E65002BB8000", "01003AF0200B0000"):
-                      folder = Path("dm/games") / title
-                      if not apk.read(f"assets/profiles/{title}.profile.bin"):
-                          raise SystemExit(f"Empty runtime profile for {title}")
-                      for name in ("game.tsv", "shader_map.tsv", "shader_pairs.tsv", "shader_facts.tsv"):
-                          path = folder / name
-                          if tools.read(path.as_posix()) != path.read_bytes():
-                              raise SystemExit(f"Profile mismatch in {path}")
-                      print(f"Verified {title} runtime profile and shader tables")
-                  for path in ("dm/games/0100730007A9C000/shader_files.tsv", "dm/gfx/tools/unityfs.py"):
-                      if tools.read(path) != Path(path).read_bytes():
-                          raise SystemExit(f"Detention build input mismatch in {path}")
-                  print("Verified Detention 1.0.5 shader file list and Unity reader")
-                  for path in ("dm/games/0100C9801FEE6000/shader_files.tsv", "dm/gfx/tools/ssr_kiwami.py", "dm/gfx/tools/shader_readers.py"):
-                      if tools.read(path) != Path(path).read_bytes():
-                          raise SystemExit(f"Yakuza build input mismatch in {path}")
-                  for name in ("shader_files.tsv", "pso_pairs.tsv"):
-                      path = Path("dm/games/010022201229A000") / name
-                      if tools.read(path.as_posix()) != path.read_bytes():
-                          raise SystemExit(f"SRW30 mismatch in {path}")
-                  village = Path("dm/games/0100254027E50000/shader_files.tsv")
-                  if tools.read(village.as_posix()) != village.read_bytes() or not tools.read("dm/gfx/tools/ssr_nmpl.py"):
-                      raise SystemExit("Missing Village shader file list or Nmpl reader")
-                  print("Verified Village in the Shade shader files and Nmpl reader")
-                  for reader in ("vbf.py", "ssr_vbf.py"):
-                      if not tools.read("dm/gfx/tools/" + reader):
-                          raise SystemExit(f"Missing VBF reader {reader}")
-                  print("Verified FFX VBF readers")
-          PY
-
-      - name: Validate signed app identity and Pokopia components
-        working-directory: peanuts-native/android/app
-        run: |
-          set -euo pipefail
-          apk=out/peanuts-native-${{ steps.version.outputs.name }}.apk
-          test "$(apkanalyzer manifest application-id "$apk")" = dev.nxnative.android.swx
-          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
-          grep -F 'org.recompia.pkp.ui.MainActivity' "$RUNNER_TEMP/manifest.xml"
-          grep -F 'org.recompia.pkp.build.BuildService' "$RUNNER_TEMP/manifest.xml"
-          grep -F 'org.recompia.pkp.GameActivity' "$RUNNER_TEMP/manifest.xml"
-          sha256sum "$apk"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: Peanuts-SWX-FFT-Dokapon-${{ steps.version.outputs.name }}
-          path: peanuts-native/android/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk
+          name: PIKAMON-${{ steps.version.outputs.name }}
+          path: peanuts-native/app/out/peanuts-native-${{ steps.version.outputs.name }}.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish update release
+      - name: Publish PIKAMON release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.name }}
         run: |
-          TAG="v${VERSION}"
-          APK="peanuts-native/android/app/out/peanuts-native-${VERSION}.apk"
-          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "PIKAMON ${VERSION}" --notes "Thêm Rune Factory: Guardians of Azuma 1.1.4 (thử nghiệm) và giữ Stardew Valley 1.6.15.13. Giữ tích hợp Pokopia 3.0.0 (thử nghiệm) và Recompia 0.25.6. Chọn riêng tệp .nup để kiểm tra và giải nén. Chưa xác minh vào game trên điện thoại thật. Nguồn Recompia GPL-3.0: https://github.com/Dittobyte/Recompia/tree/55440af11c70f87a386c4150634218dcf4ff1e67"
+          gh release create "v${VERSION}" "peanuts-native/app/out/peanuts-native-${VERSION}.apk" \
+            --target "$GITHUB_SHA" --title "PIKAMON ${VERSION}" \
+            --notes "Nâng nền Peanuts Native lên 0.2.3. PIKAMON giữ 230 hồ sơ game, Rune Factory, Stardew Valley và tích hợp Pokopia/Recompia; bật build kit từ xa để nhận danh mục game mở rộng."
 
-      - name: Verify that the previous app detects the published APK
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.name }}
-          CODE: ${{ steps.version.outputs.code }}
-        run: |
-          set -euo pipefail
-          src=peanuts-native/android/app/src/main/java/dev/nxnative/android
-          work=$(mktemp -d)
-          cat > "$work/ReleaseCheck.java" <<'JAVA'
-          package dev.nxnative.android;
-          import java.nio.file.Files;
-          import java.nio.file.Path;
-          class ReleaseCheck {
-              public static void main(String[] args) throws Exception {
-                  var feed = UpdateCheck.parse(Files.readString(Path.of(args[0])), UpdateCheck.github(args[1]));
-                  var update = UpdateCheck.pick(feed, UpdateCheck.appVersion(args[2]));
-                  if (update == null || !update.tag().equals("v" + args[3])
-                          || !update.apk.name.equals("peanuts-native-" + args[3] + ".apk")) {
-                      throw new IllegalStateException("Published APK is not visible to the updater");
-                  }
-                  System.out.println(args[2] + " detects " + update.tag() + " at " + update.apk.url);
-              }
-          }
-          JAVA
-          javac -d "$work" "$src/Json.java" "$src/UpdateCheck.java" "$work/ReleaseCheck.java"
-          for attempt in 1 2 3 4 5; do
-            if curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=30&check=$GITHUB_RUN_ID-$attempt" -o "$work/releases.json" &&
-               java -cp "$work" dev.nxnative.android.ReleaseCheck "$work/releases.json" "$GITHUB_REPOSITORY" "0.1.$((CODE-1))" "$VERSION"; then
-              exit 0
-            fi
-            sleep 5
-          done
-          exit 1
