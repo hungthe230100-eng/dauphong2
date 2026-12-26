@@ -115,6 +115,8 @@ jobs:
           echo "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3  $RUNNER_TEMP/sdl.tgz" | sha256sum -c
           tar -xzf "$RUNNER_TEMP/sdl.tgz" -C "$RUNNER_TEMP"
           python scripts/pikamon/embed_pokopia.py "$RUNNER_TEMP/SDL3-3.4.18" "$RUNNER_TEMP/pokopia.apk"
+          # Drop the standalone Recompia profile; the merged PIKAMON APK generates its own baseline profile.
+          rm -f app/pokopia/src/main/assets/dexopt/baseline.prof app/pokopia/src/main/assets/dexopt/baseline.profm
 
       - name: Build the on-device game builder
         working-directory: peanuts-native
