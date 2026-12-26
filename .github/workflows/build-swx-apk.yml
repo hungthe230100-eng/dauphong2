@@ -57,6 +57,14 @@ jobs:
       - name: Fetch large shader tables used by game profiles
         working-directory: peanuts-native
         run: python3 scripts/tables.py get
+      - name: Use PIKAMON-generated prewarm seeds
+        working-directory: peanuts-native
+        run: |
+          set -euo pipefail
+          # Peanuts release captures require private seed inputs that this PIKAMON build does not have.
+          # Preserve checked-in title seeds and let the profile generator create empty seeds where needed.
+          : > release/prewarm-sha256.tsv
+
       - name: Restore PIKAMON release signing key
         env:
           KEYSTORE_B64: ${{ secrets.NX_SIGN_STORE_B64 || secrets.X_SIGN_STORE_B64 }}
